@@ -1,10 +1,10 @@
 {
-  "version": "1.66.5",
+  "version": "1.66.6",
   "schema_version": 3,
   "runtime_api_version": "1.0",
-  "manifest_version": "2026.11.23.4",
+  "manifest_version": "2026.12.01.1",
   "generated_at": "2026-09-04T14:30:00Z",
-  "last_updated": "2026-11-23T14:20:00Z",
+  "last_updated": "2026-12-01T00:00:00Z",
   "sid_policy": "Stable 3-digit numeric source id (101-999). Assigned once, NEVER changed, NEVER reused after removal. Use for favorites/history/settings keys in app & server.",
   "min_app_version": "1.4.0",
   "repository": {
@@ -1131,7 +1131,7 @@
       "id": "kawaii",
       "sid": 110,
       "name": "كواي مانجا (Kawaii Manga)",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "enabled": true,
       "status": "stable",
       "base_url": "https://kawaiimanga.org",
@@ -1148,7 +1148,7 @@
       },
       "script": {
         "url": "sources/kawaii/source.js",
-        "sha256": "fddd244ea14a56110839e7596d500b3eddc3240bb2f0517dec32a5b12d930459",
+        "sha256": "d43566f4df5ce7fdbcf4591b1f8382ba3c149e7ca6861c6974aa406ac88f7895",
         "entry": "createSource"
       },
       "capabilities": {
@@ -1170,7 +1170,7 @@
         "adult": false,
         "author": "HunterToon Team",
         "description": "Kawaii Manga source using the manga-api.kawaii-anime.com API for browse, search, details, and reader pages",
-        "changelog": "v1.0.1: guest-token auth (x-app-token + 401 retry) for token_required API. Full rewrite: uses the real browse/search/series/pages API with CDN fallback for reader images",
+        "changelog": "v1.0.2: إصلاح صفحة القراءة: واجهة API صارت ترجّع قائمة الصفحات مشفّرة (box AES-GCM) بدل روابط مباشرة، فكانت الصور كلها 403. الآن المصدر يفكّ الـbox عبر جسر التشفير في التطبيق (SHA-256 + AES-GCM) ويستخدم الروابط الموقّعة، ويحذف بطاقات الدعاية (_shared) والروابط المكرّرة التي كانت تقطع صفحات الفصل. تحقق حي: 43 صفحة موقّعة + تحميل أول صورة 200 webp.",
         "ai_translation": false
       },
       "display": {

@@ -18,6 +18,11 @@ function createSource(api, config) {
   var cache = {};
   var TOKEN_URL = apiBase.replace(/\/own\/?$/, "") + "/token";
   var tokenCache = { token: "", expiresAt: 0, pending: null };
+  // The pages action answers with an AES-GCM envelope (box) instead of plain
+  // URLs. Key material mirrors the site's own reader script: SHA-256 over the
+  // four key parts joined + "|" + the last 24 chars of the API token.
+  var ENC_KEY_PARTS = ["1153b3c53436", "8ded1f8386fe", "03beaa5ebb16", "6a15f4275e25"];
+  var pageCache = {};
 
   function tokenHeaders() {
     var h = {};
@@ -65,6 +70,102 @@ function createSource(api, config) {
   function invalidateToken() {
     tokenCache.token = "";
     tokenCache.expiresAt = 0;
+  }
+
+  // ASCII-only helper (the key material and the token tail are ASCII).
+  function asciiHex(str) {
+    var s = "";
+    for (var i = 0; i < str.length; i++) s += ("0" + (str.charCodeAt(i) & 255).toString(16)).slice(-2);
+    return s;
+  }
+
+  function bytesHex(bytes) {
+    var s = "";
+    for (var i = 0; i < bytes.length; i++) s += ("0" + (bytes[i] & 255).toString(16)).slice(-2);
+    return s;
+  }
+
+  function base64Bytes(b64) {
+    var raw = atob(String(b64 || "").replace(/\s+/g, ""));
+    var out = new Uint8Array(raw.length);
+    for (var i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i) & 255;
+    return out;
+  }
+
+  // Drops the promo cards the API injects into chapter 1 (_shared/…) and any
+  // repeated page URL: both break the page flow of the reader.
+  function cleanPages(list) {
+    var out = [];
+    var seen = {};
+    for (var i = 0; i < list.length; i++) {
+      var u = String(list[i] || "").trim();
+      if (!u) continue;
+      if (u.indexOf("http") !== 0) u = sanitizeImage(u);
+      if (!u) continue;
+      if (u.indexOf("/_shared/") !== -1) continue;
+      var key = u.split("?")[0];
+      if (seen[key]) continue;
+      seen[key] = true;
+      out.push(u);
+    }
+    return out;
+  }
+
+  async function decryptBox(box, token) {
+    try {
+      if (!box || !token || !api.cryptoOp || !api.aesGcmDecrypt) return null;
+      var material = ENC_KEY_PARTS.join("") + "|" + token.slice(-24);
+      var keyHex = await api.cryptoOp("sha256", asciiHex(material));
+      if (!keyHex) return null;
+      var iv = base64Bytes(box.i);
+      var raw = base64Bytes(box.d);
+      if (iv.length !== 12 || raw.length <= 16) return null;
+      var rawHex = bytesHex(raw);
+      var ctHex = rawHex.slice(0, rawHex.length - 32);
+      var tagHex = rawHex.slice(rawHex.length - 32);
+      var obj = await api.aesGcmDecrypt(
+        bytesHex(iv) + ":" + ctHex + ":" + tagHex,
+        keyHex,
+        ""
+      );
+      if (typeof obj === "string") {
+        try { obj = JSON.parse(obj); } catch (e) { return null; }
+      }
+      return obj && Array.isArray(obj.pages) ? obj.pages : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // Fetch + decrypt the page list of one chapter. The box is encrypted with
+  // the token used for THIS request, so both must stay in sync.
+  async function fetchPages(chapterId) {
+    if (!chapterId) return [];
+    if (pageCache[chapterId]) return pageCache[chapterId];
+    var tok = await getToken();
+    if (!tok) return [];
+    var url = apiBase + "?action=pages&chapterId=" + encodeURIComponent(chapterId);
+    var data = null;
+    try {
+      data = await apiGetJson(url, tokenHeaders());
+    } catch (e) {
+      if (e && e.status === 401) {
+        invalidateToken();
+        tok = await getToken();
+        if (!tok) return [];
+        try { data = await apiGetJson(url, tokenHeaders()); } catch (e2) { return []; }
+      } else {
+        return [];
+      }
+    }
+    if (!data) return [];
+    var pages = null;
+    if (Array.isArray(data.pages)) pages = data.pages;
+    else if (data.box) pages = await decryptBox(data.box, tok);
+    if (!pages) return [];
+    var clean = cleanPages(pages);
+    if (clean.length) pageCache[chapterId] = clean;
+    return clean;
   }
 
   async function apiGetJson(url, hdrs) {
@@ -263,34 +364,26 @@ function createSource(api, config) {
         else return [];
       }
       if (ref.id) {
-        var data = await apiCall("pages", { chapterId: ref.id });
-        if (data && data.pages && data.pages.length) return data.pages;
+        var pages = await fetchPages(ref.id);
+        if (pages.length) return pages;
       }
       if (ref.slug && ref.num) {
         var series = await apiCall("series", { slug: ref.slug });
         if (series && series.chapters) {
-          var pageCount = 0;
           for (var i = 0; i < series.chapters.length; i++) {
-            if (String(series.chapters[i].number) === ref.num) {
-              pageCount = series.chapters[i].pageCount || 0;
-              if (series.chapters[i].id && !ref.id) ref.id = series.chapters[i].id;
+            if (String(series.chapters[i].number) === String(ref.num)) {
+              var cid = series.chapters[i].id;
+              if (cid) {
+                var found = await fetchPages(cid);
+                if (found.length) return found;
+              }
               break;
             }
           }
-          if (ref.id) {
-            var pagesData = await apiCall("pages", { chapterId: ref.id });
-            if (pagesData && pagesData.pages && pagesData.pages.length) return pagesData.pages;
-          }
-          if (pageCount > 0) {
-            var urls = [];
-            for (var p = 1; p <= pageCount; p++) {
-              var pad = ("000" + p).slice(-3);
-              urls.push("https://manga-cdn.kawaii-anime.com/manga/" + ref.slug + "/chapters/" + ref.num + "/p" + pad + ".webp");
-            }
-            return urls;
-          }
         }
       }
+      // No unsigned fallback: the CDN rejects every URL without its md5
+      // signature (403), so a guessed pattern would only show broken images.
       return [];
     },
 
