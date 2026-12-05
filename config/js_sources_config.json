@@ -1,10 +1,10 @@
 {
-  "version": "1.66.6",
+  "version": "1.66.7",
   "schema_version": 3,
   "runtime_api_version": "1.0",
-  "manifest_version": "2026.12.01.1",
+  "manifest_version": "2026.12.05.1",
   "generated_at": "2026-09-04T14:30:00Z",
-  "last_updated": "2026-12-01T00:00:00Z",
+  "last_updated": "2026-12-05T00:00:00Z",
   "sid_policy": "Stable 3-digit numeric source id (101-999). Assigned once, NEVER changed, NEVER reused after removal. Use for favorites/history/settings keys in app & server.",
   "min_app_version": "1.4.0",
   "repository": {
@@ -475,7 +475,7 @@
       "id": "dilar",
       "sid": 106,
       "name": "ديلار (Dilar)",
-      "version": "1.7.4",
+      "version": "1.8.0",
       "enabled": true,
       "status": "stable",
       "base_url": "https://dilar.tube",
@@ -491,7 +491,7 @@
       },
       "script": {
         "url": "sources/dilar/source.js",
-        "sha256": "81f81130c9ba32ce1d6796ce7fdb9ad9cffd2d4b5c7c8c40da080f57366193da",
+        "sha256": "393521bae6a3cfb5d0ad85d39531165271fffbf50b114ac032b1a626f5e0d2a2",
         "entry": "createSource"
       },
       "capabilities": {
@@ -513,8 +513,8 @@
         "language": "ar",
         "adult": false,
         "author": "HunterToon Team",
-        "description": "Dilar API source with pure-JS v15 crypto (ECDH P-256 + AES-SIV, no app changes) for chapter content",
-        "changelog": "v1.7.4: zero-BigInt rewrite (limb P-256 ECDH + limb Poly1305) for bare QuickJS runtimes.",
+        "description": "Dilar API source with pure-JS v15/v16/v17 crypto (ECDH P-256 + AES-SIV / XChaCha20-Poly1305 / XSalsa20-Poly1305) and WAF-safe UA handling",
+        "changelog": "v1.8.0: Support the current v17 response envelope (XSalsa20-Poly1305 + HKDF-SHA256, AES-GCM assets sub-payload) in pure JS; stop sending the WAF-blocked Pixel 7 UA (desktop/Samsung UA with retry + host fallback) so list, details and chapters load again. v1.7.4: zero-BigInt rewrite (limb P-256 ECDH + limb Poly1305) for bare QuickJS runtimes.",
         "ai_translation": false
       },
       "display": {

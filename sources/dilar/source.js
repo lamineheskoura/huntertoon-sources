@@ -2,8 +2,15 @@ function createSource(api, config) {
   var baseUrl = (config && config.base_url) || "https://dilar.tube";
   var apiBase = baseUrl.replace(/\/$/, "") + "/api";
 
+  // The origin's WAF answers 403 to the Chrome-Mobile UA the app ships with
+  // ("...Pixel 7..."), so every request must present an identity the site
+  // actually accepts. Both UAs below are verified live; the desktop one is
+  // what the chapter calls already use.
+  var UA_DESKTOP = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+  var UA_MOBILE = "Mozilla/5.0 (Linux; Android 13; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36";
+
   var headers = {
-    "User-Agent": (config && config.user_agent) || "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
+    "User-Agent": UA_DESKTOP,
     "Accept": "application/json, text/plain, */*",
     "Accept-Language": "ar,en-US;q=0.9,en;q=0.8",
     "Referer": baseUrl + "/"
@@ -28,8 +35,52 @@ function createSource(api, config) {
     return parts.length ? "?" + parts.join("&") : "";
   }
 
+  function withUa(h, ua) {
+    var out = {};
+    for (var k in h) if (h.hasOwnProperty(k)) out[k] = h[k];
+    out["User-Agent"] = ua;
+    return out;
+  }
+
+  // Any chapter request that gets a 403 from the origin WAF is retried once
+  // with the other verified identity (the envelope itself stays authenticated,
+  // so a retry can only help). A dead host falls back to the mirror host.
+  async function httpJson(url, opts) {
+    var r = null;
+    try { r = await api.http(url, opts); } catch (e) { r = null; }
+    if (r && r.status === 403 && opts && opts.headers) {
+      try {
+        var altUa = await api.http(url, {
+          method: opts.method || "GET",
+          headers: withUa(opts.headers, UA_MOBILE),
+          body: opts.body
+        });
+        if (altUa && altUa.ok) return altUa;
+      } catch (e) {}
+    }
+    if ((!r || !r.ok) && url.indexOf(CHAPTER_API) === 0 && CHAPTER_API_ALT !== CHAPTER_API) {
+      try {
+        var altHost = await api.http(CHAPTER_API_ALT + url.slice(CHAPTER_API.length), opts);
+        if (altHost && altHost.ok) return altHost;
+      } catch (e) {}
+    }
+    return r;
+  }
+
+  // Block pages come back as plain text (nginx 403) or as a Cloudflare
+  // challenge document; both must trigger the alternate-identity retry.
+  function looksBlocked(text) {
+    if (!text) return true;
+    var t = String(text);
+    return t.indexOf("403 Forbidden") >= 0 || t.indexOf("Attention Required") >= 0 ||
+      t.indexOf("Just a moment") >= 0 || t.indexOf("you have been blocked") >= 0;
+  }
+
   async function getJson(url) {
     var text = await api.fetchText(url, headers);
+    if (looksBlocked(text)) {
+      try { text = await api.fetchText(url, withUa(headers, UA_MOBILE)); } catch (e) {}
+    }
     if (!text) throw new Error("Empty response: " + url);
     text = String(text);
     if (text.charAt(0) !== "{" && text.charAt(0) !== "[") {
@@ -89,9 +140,12 @@ function createSource(api, config) {
     return "manga";
   }
 
-  var WIN_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
-  var CHAPTER_API = "https://www.dilar.tube/api";
-  var DH_CAPS = "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16";
+  var WIN_UA = UA_DESKTOP;
+  // Chapter API: the apex host is the one that also serves the catalogue and
+  // stays reachable when www.dilar.tube times out; www is kept as fallback.
+  var CHAPTER_API = apiBase;
+  var CHAPTER_API_ALT = "https://www.dilar.tube/api";
+  var DH_CAPS = "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17";
 
   function chapterHeaders(extra) {
     var out = {
@@ -721,10 +775,192 @@ function createSource(api, config) {
     return pt;
   }
 
+  // ==================== PURE-JS v17 CRYPTO (XSalsa20-Poly1305) ====================
+  // NaCl secretbox exactly as the site uses it: box = tag(16) || ciphertext and
+  // the MAC covers the ciphertext only (no AAD, no length prefix). 32-bit ops
+  // only (no BigInt) so it runs on the app's bare QuickJS runtime.
+  function xsRotl(x, n) { return ((x << n) | (x >>> (32 - n))) | 0; }
+  var XS_SIGMA = [0x61707865 | 0, 0x3320646e | 0, 0x79622d32 | 0, 0x6b206574 | 0];
+  function xsLeWords(bytes) {
+    var w = [];
+    for (var i = 0; i + 4 <= bytes.length; i += 4) {
+      w.push((bytes[i] | (bytes[i + 1] << 8) | (bytes[i + 2] << 16) | (bytes[i + 3] << 24)) | 0);
+    }
+    return w;
+  }
+  function xsWordsLeBytes(w, n) {
+    var out = new Array(n * 4);
+    for (var i = 0; i < n; i++) {
+      var v = w[i] | 0, o = i * 4;
+      out[o] = v & 255;
+      out[o + 1] = (v >>> 8) & 255;
+      out[o + 2] = (v >>> 16) & 255;
+      out[o + 3] = (v >>> 24) & 255;
+    }
+    return out;
+  }
+  function xsSalsaRounds(x) {
+    var E = x[0], C = x[1], A = x[2], k = x[3], O = x[4], L = x[5], H = x[6], j = x[7],
+      W = x[8], U = x[9], B = x[10], I = x[11], D = x[12], T = x[13], z = x[14], N = x[15];
+    for (var r = 0; r < 10; r++) {
+      O ^= xsRotl(E + D | 0, 7); W ^= xsRotl(O + E | 0, 9); D ^= xsRotl(W + O | 0, 13); E ^= xsRotl(D + W | 0, 18);
+      U ^= xsRotl(L + C | 0, 7); T ^= xsRotl(U + L | 0, 9); C ^= xsRotl(T + U | 0, 13); L ^= xsRotl(C + T | 0, 18);
+      z ^= xsRotl(B + H | 0, 7); A ^= xsRotl(z + B | 0, 9); H ^= xsRotl(A + z | 0, 13); B ^= xsRotl(H + A | 0, 18);
+      k ^= xsRotl(N + I | 0, 7); j ^= xsRotl(k + N | 0, 9); I ^= xsRotl(j + k | 0, 13); N ^= xsRotl(I + j | 0, 18);
+      C ^= xsRotl(E + k | 0, 7); A ^= xsRotl(C + E | 0, 9); k ^= xsRotl(A + C | 0, 13); E ^= xsRotl(k + A | 0, 18);
+      H ^= xsRotl(L + O | 0, 7); j ^= xsRotl(H + L | 0, 9); O ^= xsRotl(j + H | 0, 13); L ^= xsRotl(O + j | 0, 18);
+      I ^= xsRotl(B + U | 0, 7); W ^= xsRotl(I + B | 0, 9); U ^= xsRotl(W + I | 0, 13); B ^= xsRotl(U + W | 0, 18);
+      D ^= xsRotl(N + z | 0, 7); T ^= xsRotl(D + N | 0, 9); z ^= xsRotl(T + D | 0, 13); N ^= xsRotl(z + T | 0, 18);
+    }
+    x[0] = E; x[1] = C; x[2] = A; x[3] = k; x[4] = O; x[5] = L; x[6] = H; x[7] = j;
+    x[8] = W; x[9] = U; x[10] = B; x[11] = I; x[12] = D; x[13] = T; x[14] = z; x[15] = N;
+  }
+  // Salsa20 block: nonce at words 6/7, counter at 8/9 (noble "counterRight").
+  function xsSalsaBlock(kw, n8, ctr) {
+    var x = new Array(16);
+    x[0] = XS_SIGMA[0]; x[1] = kw[0]; x[2] = kw[1]; x[3] = kw[2]; x[4] = kw[3];
+    x[5] = XS_SIGMA[1];
+    x[6] = n8[0] | 0; x[7] = n8[1] | 0;
+    x[8] = ctr | 0; x[9] = Math.floor(ctr / 4294967296) | 0;
+    x[10] = XS_SIGMA[2]; x[11] = kw[4]; x[12] = kw[5]; x[13] = kw[6]; x[14] = kw[7];
+    x[15] = XS_SIGMA[3];
+    var input = x.slice();
+    xsSalsaRounds(x);
+    for (var i = 0; i < 16; i++) x[i] = (x[i] + input[i]) | 0;
+    return xsWordsLeBytes(x, 16);
+  }
+  function xsHsalsa20(key32, nonce16) {
+    var kw = xsLeWords(key32), nw = xsLeWords(nonce16);
+    var x = new Array(16);
+    x[0] = XS_SIGMA[0]; x[1] = kw[0]; x[2] = kw[1]; x[3] = kw[2]; x[4] = kw[3];
+    x[5] = XS_SIGMA[1]; x[6] = nw[0]; x[7] = nw[1]; x[8] = nw[2]; x[9] = nw[3];
+    x[10] = XS_SIGMA[2]; x[11] = kw[4]; x[12] = kw[5]; x[13] = kw[6]; x[14] = kw[7];
+    x[15] = XS_SIGMA[3];
+    xsSalsaRounds(x);
+    return xsWordsLeBytes([x[0], x[5], x[10], x[15], x[6], x[7], x[8], x[9]], 8);
+  }
+  function xsKeystream(key32, nonce24, length) {
+    var kw = xsLeWords(xsHsalsa20(key32, nonce24.slice(0, 16)));
+    var n8 = xsLeWords(nonce24.slice(16, 24));
+    var out = [], off = 0, ctr = 0;
+    while (off < length) {
+      var blk = xsSalsaBlock(kw, n8, ctr++);
+      for (var i = 0; i < 64 && off < length; i++, off++) out.push(blk[i]);
+    }
+    return out;
+  }
+  // Poly1305 (noble/NaCl semantics): full blocks carry the 2^128 bit, the final
+  // partial block is padded with 0x01 and carries no 2^128 bit.
+  function poly1305SecretTag(key32, msg) {
+    var rb = key32.slice(0, 16);
+    rb[3] &= 15; rb[7] &= 15; rb[11] &= 15; rb[15] &= 15;
+    rb[4] &= 252; rb[8] &= 252; rb[12] &= 252;
+    var R = [0, 0, 0, 0, 0], i;
+    for (i = 0; i < 16; i++) {
+      var bit = i * 8, li = (bit / 26) | 0, sh = bit % 26;
+      R[li] |= rb[i] << sh;
+      if (sh + 8 > 26 && li + 1 < 5) R[li + 1] |= rb[i] >>> (26 - sh);
+    }
+    for (i = 0; i < 5; i++) R[i] &= 0x3ffffff;
+    var S = key32.slice(16, 32);
+    var h = [0, 0, 0, 0, 0];
+    function mulmod(a, b) {
+      var t = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], x, y, c;
+      for (x = 0; x < 5; x++) {
+        for (y = 0; y < 5; y++) {
+          var k = x + y;
+          t[k] += a[x] * b[y];
+          c = Math.floor(t[k] / 67108864);
+          t[k] -= c * 67108864;
+          t[k + 1] += c;
+        }
+      }
+      for (x = 9; x >= 5; x--) { t[x - 5] += t[x] * 5; t[x] = 0; }
+      for (var it = 0; it < 3; it++) {
+        c = Math.floor(t[4] / 67108864);
+        t[4] -= c * 67108864;
+        t[0] += c * 5;
+        for (x = 0; x < 4; x++) {
+          c = Math.floor(t[x] / 67108864);
+          t[x] -= c * 67108864;
+          t[x + 1] += c;
+        }
+      }
+      var g = [0, 0, 0, 0, 0], carry = 0, v;
+      v = t[0] + 5; g[0] = v % 67108864; carry = (v - g[0]) / 67108864;
+      for (x = 1; x < 5; x++) {
+        v = t[x] + carry; g[x] = v % 67108864; carry = (v - g[x]) / 67108864;
+      }
+      if (carry) { for (x = 0; x < 5; x++) t[x] = g[x]; }
+      return t;
+    }
+    function addmod(a, b) {
+      var o = [0, 0, 0, 0, 0], c = 0;
+      for (var m = 0; m < 5; m++) {
+        var v = a[m] + b[m] + c;
+        o[m] = v % 67108864;
+        c = (v - o[m]) / 67108864;
+      }
+      o[0] += c * 5;
+      var c2 = Math.floor(o[0] / 67108864);
+      o[0] -= c2 * 67108864;
+      o[1] += c2;
+      return o;
+    }
+    for (var off = 0; off < msg.length; off += 16) {
+      var blk = msg.slice(off, off + 16);
+      var t = [0, 0, 0, 0, 0];
+      for (var k2 = 0; k2 < blk.length; k2++) {
+        var b = k2 * 8, li2 = (b / 26) | 0, sh2 = b % 26;
+        t[li2] |= blk[k2] << sh2;
+        if (sh2 + 8 > 26 && li2 + 1 < 5) t[li2 + 1] |= blk[k2] >>> (26 - sh2);
+      }
+      for (var q = 0; q < 5; q++) t[q] &= 0x3ffffff;
+      if (blk.length === 16) {
+        t[4] |= 1 << 24;
+      } else {
+        var pb = blk.length * 8, pli = (pb / 26) | 0, psh = pb % 26;
+        t[pli] |= 1 << psh;
+        if (psh + 1 > 26 && pli + 1 < 5) t[pli + 1] |= 1 >>> (26 - psh);
+      }
+      h = addmod(h, t);
+      h = mulmod(h, R);
+    }
+    var hb = [];
+    for (var g2 = 0; g2 < 16; g2++) {
+      var bit2 = g2 * 8, li3 = (bit2 / 26) | 0, sh3 = bit2 % 26;
+      var byte = (h[li3] >>> sh3) & 255;
+      if (sh3 + 8 > 26 && li3 + 1 < 5) byte |= (h[li3 + 1] << (26 - sh3)) & 255;
+      hb.push(byte);
+    }
+    var out = [], cy = 0;
+    for (var o2 = 0; o2 < 16; o2++) {
+      var s2 = hb[o2] + S[o2] + cy;
+      out.push(s2 & 255);
+      cy = s2 >= 256 ? 1 : 0;
+    }
+    return out;
+  }
+  function xsalsaOpen(key32, nonce24, box) {
+    if (!box || box.length < 16) return null;
+    var tag = box.slice(0, 16);
+    var ct = box.slice(16);
+    var stream = xsKeystream(key32, nonce24, ct.length + 32);
+    var want = poly1305SecretTag(stream.slice(0, 32), ct);
+    var diff = 0;
+    for (var i = 0; i < 16; i++) diff |= want[i] ^ tag[i];
+    if (diff !== 0) return null;
+    var pt = new Array(ct.length);
+    for (var j = 0; j < ct.length; j++) pt[j] = ct[j] ^ stream[32 + j];
+    return pt;
+  }
+
   // ==================== VERSION REGISTRY (source-only future-proofing) ====================
   // Envelope `v` selects the opener; unknown versions trial newest-first. Each
   // opener is cryptographically self-verifying (SIV/AEAD tag), so trials cannot
   // false-positive. Adding a future version = one opener + one registry line.
+  // v17: XSalsa20-Poly1305, HKDF-SHA256(56B); the page list sits in an
+  //      AES-GCM "assets_enc" sub-payload instead of inline (verified live).
   // v16: XChaCha20-Poly1305, HKDF-SHA384(56B), unlock-token-first flow (verified live).
   // v15: AES-SIV, HKDF-SHA512(76B) (proven, kept for rollback envelopes).
   // v12 and older: legacy native bridge api.dilarChapter (app-side, frozen).
@@ -746,7 +982,7 @@ function createSource(api, config) {
       extra["X-Crypto-Caps"] = DH_CAPS;
       extra["X-DH-Pub"] = pubB64;
     }
-    var ru = await api.http(CHAPTER_API + "/chapters/" + relId + "/unlock/free", {
+    var ru = await httpJson(CHAPTER_API + "/chapters/" + relId + "/unlock/free", {
       method: "POST",
       headers: chapterHeaders(extra),
       body: "{}"
@@ -776,7 +1012,7 @@ function createSource(api, config) {
   }
 
   async function dilarJsOpenV16(url, H, privHex, pubRaw) {
-    var r = await api.http(url, { method: "GET", headers: H });
+    var r = await httpJson(url, { method: "GET", headers: H });
     if (!r || !r.ok) throw new Error("HTTP " + (r ? r.status : 0));
     var env = JSON.parse(r.body || "{}");
     if (!env || typeof env.ct !== "string") throw new Error("bad-envelope");
@@ -808,6 +1044,109 @@ function createSource(api, config) {
     if (!pt) throw new Error("xchacha-mismatch");
     var dec = JSON.parse(new TextDecoder().decode(new Uint8Array(pt)));
     return decToPages(dec);
+  }
+
+  // v17 opener: XSalsa20-Poly1305 envelope. The page list is not inline any
+  // more - it sits in an AES-GCM "assets_enc" sub-payload keyed by the unlock
+  // token + media token.
+  async function dilarJsOpenV17(url, H, privHex, pubRaw, unlockToken) {
+    var r = await httpJson(url, { method: "GET", headers: H });
+    if (!r || !r.ok) throw new Error("HTTP " + (r ? r.status : 0));
+    var env = JSON.parse(r.body || "{}");
+    if (!env || Number(env.v) !== 17) throw new Error("not-v17");
+    var epk = b64decArr(env.epk), ivb = b64decArr(env.iv);
+    var ct = b64decArr(env.ct), tag = b64decArr(env.tag);
+    var e = String(env.e);
+    var S = ecMultLimb(privHex, arrHx(epk.slice(1, 33)), arrHx(epk.slice(33, 65)));
+    if (!S) throw new Error("bad-shared");
+    var sharedHex = S[0];
+    // salt = HMAC-SHA256(key = epk || ourPub, msg = u16be(len(iv)) || iv)
+    var saltHex = await api.cryptoOp("hmacSha256",
+      arrHx(concatArrs([u16beArr(ivb.length), ivb])),
+      { key: arrHx(concatArrs([epk, pubRaw])) });
+    // info digest = SHA-256(u16be||label || u16be||"17" || u16be||epoch || u16be||epk || u16be||iv)
+    var epoch = String(Number(env.e));
+    var infoDigHex = await api.cryptoOp("sha256",
+      arrHx(concatArrs([
+        u16beArr(24), utf8Arr("dilar.response.ecies.v17"),
+        u16beArr(2), utf8Arr("17"),
+        u16beArr(epoch.length), utf8Arr(epoch),
+        u16beArr(epk.length), epk,
+        u16beArr(ivb.length), ivb
+      ])), {});
+    var infoStr = "dilar.response.ecies.v17|" + e + "|" + b64encArr(hxArr(infoDigHex));
+    var derivedHex = await api.cryptoOp("hkdf", sharedHex,
+      { salt: saltHex, info: arrHx(utf8Arr(infoStr)), hash: "sha256", length: 56 });
+    var key32 = hxArr(derivedHex.slice(0, 64));
+    var nonce24 = hxArr(derivedHex.slice(64, 112));
+    // sivLeading: the tag comes first in the envelope box
+    var pt = xsalsaOpen(key32, nonce24, tag.concat(ct));
+    if (!pt) throw new Error("xsalsa-mismatch");
+    var payload = JSON.parse(new TextDecoder().decode(new Uint8Array(pt)));
+    var dec = payload;
+    // v17 payload: the page list lives in an AES-GCM "assets_enc" sub-payload
+    if (payload && payload.assets_enc && typeof api.aesGcmDecrypt === "function") {
+      var ae = payload.assets_enc;
+      var akeyHex = await api.cryptoOp("hkdf",
+        arrHx(utf8Arr(String(unlockToken || "") + "|" + String(payload.media_token || ""))),
+        {
+          salt: arrHx(b64decArr(ae.s)),
+          info: arrHx(utf8Arr("dilar.media.payload.v1|" + ae.e)),
+          hash: "sha256",
+          length: 32
+        });
+      var assets = await api.aesGcmDecrypt(
+        arrHx(b64decArr(ae.iv)) + ":" + arrHx(b64decArr(ae.ct)) + ":" + arrHx(b64decArr(ae.tag)),
+        akeyHex, "");
+      if (assets && typeof assets === "object") {
+        dec = {
+          pages: assets.pages || payload.pages,
+          webp_pages: assets.webp_pages || payload.webp_pages,
+          storage_key: assets.storage_key || payload.storage_key,
+          media_token: payload.media_token || assets.media_token,
+          content: payload.content
+        };
+      }
+    }
+    return decToPages(dec);
+  }
+
+  async function dilarJsHandshakeV17(relId) {
+    if (!ecInit()) throw new Error("no-bigint");
+    if (typeof api.http !== "function" || typeof api.cryptoOp !== "function") {
+      throw new Error("no-bridge");
+    }
+    var priv = [];
+    for (var i = 0; i < 32; i++) priv.push(Math.floor(Math.random() * 256));
+    var privHex = arrHx(priv);
+    var pubPt = ecBaseLimb(privHex);
+    if (!pubPt) throw new Error("bad-key");
+    var pubRaw = hxArr("04" + pubPt[0] + pubPt[1]);
+    var pubB64 = b64encArr(pubRaw);
+    var token = await dilarUnlockToken(relId, false, pubB64);
+    var H = chapterHeaders({
+      "X-Crypto-Caps": DH_CAPS,
+      "X-DH-Pub": pubB64,
+      "X-Unlock-Free-Chapter": token
+    });
+    var opened = await dilarJsOpenV17(CHAPTER_API + "/chapters/" + relId, H, privHex, pubRaw, token);
+    if (opened && opened.freePass === true) {
+      delete unlockCache[relId];
+      token = await dilarUnlockToken(relId, true, pubB64);
+      H["X-Unlock-Free-Chapter"] = token;
+      opened = await dilarJsOpenV17(CHAPTER_API + "/chapters/" + relId, H, privHex, pubRaw, token);
+      if (opened && opened.freePass === true) throw new Error("locked");
+    }
+    if (opened && !opened.freePass && !(opened.imageUrls && opened.imageUrls.length) && !opened.textContent) {
+      delete unlockCache[relId];
+      try {
+        token = await dilarUnlockToken(relId, true, pubB64);
+        H["X-Unlock-Free-Chapter"] = token;
+        var retry = await dilarJsOpenV17(CHAPTER_API + "/chapters/" + relId, H, privHex, pubRaw, token);
+        if (retry && ((retry.imageUrls && retry.imageUrls.length) || retry.textContent)) return retry;
+      } catch (e2) {}
+    }
+    return opened;
   }
 
   async function dilarJsHandshakeV16(relId) {
@@ -851,14 +1190,19 @@ function createSource(api, config) {
   async function dilarJsHandshake(relId) {
     var lastErr = null;
     try {
-      return await dilarJsHandshakeV16(relId);
+      return await dilarJsHandshakeV17(relId);
     } catch (e) {
       lastErr = e;
     }
     try {
-      return await dilarJsHandshakeV15(relId);
+      return await dilarJsHandshakeV16(relId);
     } catch (e2) {
       lastErr = e2;
+    }
+    try {
+      return await dilarJsHandshakeV15(relId);
+    } catch (e3) {
+      lastErr = e3;
     }
     throw lastErr || new Error("empty");
   }
@@ -881,7 +1225,7 @@ function createSource(api, config) {
     });
     var opened = await dilarJsOpen(CHAPTER_API + "/chapters/" + relId, H, privHex, pubRaw);
     if (opened.freePass === true) {
-      var ru = await api.http(CHAPTER_API + "/chapters/" + relId + "/unlock/free", {
+      var ru = await httpJson(CHAPTER_API + "/chapters/" + relId + "/unlock/free", {
         method: "POST",
         headers: chapterHeaders({ "Content-Type": "application/json" }),
         body: "{}"
@@ -898,7 +1242,7 @@ function createSource(api, config) {
   }
 
   async function dilarJsOpen(url, H, privHex, pubRaw) {
-    var r = await api.http(url, { method: "GET", headers: H });
+    var r = await httpJson(url, { method: "GET", headers: H });
     if (!r || !r.ok) throw new Error("HTTP " + (r ? r.status : 0));
     var env = JSON.parse(r.body || "{}");
     if (!env || typeof env.ct !== "string") throw new Error("bad-envelope");
