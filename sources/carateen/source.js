@@ -265,7 +265,7 @@ function createSource(api, config) {
     return Array.isArray(v) ? v : [];
   }
 
-  async function apiJson(path, method, body) {
+  async function apiJsonOnce(path, method, body) {
     var url = baseUrl + path;
     var res;
     if (api.http) {
@@ -289,7 +289,30 @@ function createSource(api, config) {
     }
     var txt = await api.fetchText(url, headers);
     var env2 = JSON.parse(txt || "{}");
+    if (!env2 || !env2.encryptedData || !env2.iv) throw new Error("bad crypto envelope for " + path);
     return JSON.parse(aesCbcDecrypt(env2.iv, env2.encryptedData));
+  }
+
+  // The origin drops connections and stalls on long responses often enough
+  // that one failed request must not blank the whole source. Retries are
+  // immediate (no timer: the app drops JS timers while the reader is open)
+  // and stop once the app's wall budget is half spent - a stalled origin
+  // must not eat the whole 35s invoke window.
+  var API_TRIES = 3;
+  var API_RETRY_WINDOW_MS = 8000;
+
+  async function apiJson(path, method, body) {
+    var t0 = Date.now();
+    var lastErr = null;
+    for (var attempt = 0; attempt < API_TRIES; attempt++) {
+      try {
+        return await apiJsonOnce(path, method, body);
+      } catch (e) {
+        lastErr = e;
+        if (Date.now() - t0 >= API_RETRY_WINDOW_MS) break;
+      }
+    }
+    throw lastErr || new Error("request failed: " + path);
   }
 
   var catalogCache = { at: 0, sp: [], tg: [] };
@@ -305,14 +328,23 @@ function createSource(api, config) {
     if (!fresh) return catalogCache;
     var spList = catalogCache.sp;
     var tgList = catalogCache.tg;
+    var failures = [];
+    // Both catalogs in parallel: the wall clock is the slowest one, not the sum.
+    var jobs = [];
     if (wantSp) {
-      spList = await apiJson("/api/sp/tvshows?page=1", "GET").catch(function () { return []; });
-      spList = safeList(spList);
+      jobs.push(apiJson("/api/sp/tvshows?page=1", "GET")
+        .then(function (v) { spList = safeList(v); })
+        .catch(function (e) { spList = []; failures.push(e); }));
     }
     if (wantTg) {
-      tgList = await apiJson("/api/tvshows?page=1", "GET").catch(function () { return []; });
-      tgList = safeList(tgList);
+      jobs.push(apiJson("/api/tvshows?page=1", "GET")
+        .then(function (v) { tgList = safeList(v); })
+        .catch(function (e) { tgList = []; failures.push(e); }));
     }
+    if (jobs.length) await Promise.all(jobs);
+    // Every requested catalog failed -> the caller must see the error, not
+    // an empty grid.
+    if (failures.length === jobs.length) throw failures[0];
     catalogCache = { at: now, sp: spList, tg: tgList };
     return catalogCache;
   }
@@ -412,7 +444,12 @@ function createSource(api, config) {
   }
 
   async function fullHome(page) {
-    var all = await mergedShows("both");
+    // One catalog per homepage call. The two catalogs are ~2.3MB of
+    // encrypted JSON: decrypting both in one invoke burns the app's 10s
+    // QuickJS CPU budget on a phone and the grid comes back blank. The SP
+    // catalog is the main show list (445 titles); the TG catalog is only
+    // pulled for the TG genres and for search.
+    var all = await mergedShows("sp");
     var start = (page - 1) * PAGE_SIZE;
     return all.slice(start, start + PAGE_SIZE).map(function (e) { return e.item; });
   }
@@ -468,34 +505,44 @@ function createSource(api, config) {
     async getHomepageManga(args) {
       var page = (args && args.page) || 1;
       if (page < 1) page = 1;
+      var items = [];
+      var lastErr = null;
+      var t0 = Date.now();
       try {
-        var items = await fullHome(page);
-        if (items.length) return items;
-        if (page === 1) return await recentHome().catch(function () { return []; });
-        return [];
+        items = await fullHome(page);
       } catch (e) {
-        if (page === 1) {
-          try { return await recentHome(); } catch (e2) { return []; }
-        }
-        return [];
+        lastErr = e;
       }
+      if (items.length) return items;
+      if (page === 1) {
+        // The recent feed is one small request: it still paints a grid when
+        // the big catalog is unreachable - but only while the app's wall
+        // budget still allows a second round trip.
+        if (Date.now() - t0 < 12000) {
+          try {
+            var recent = await recentHome();
+            if (recent.length) return recent;
+          } catch (e2) {
+            lastErr = e2;
+          }
+        }
+        // Nothing worked: report it instead of showing an empty screen.
+        throw lastErr || new Error("تعذر تحميل البيانات");
+      }
+      return [];
     },
 
     async search(args) {
       var q = normArabic(((args && args.query) || "").trim());
       if (!q) return [];
-      try {
-        var all = await mergedShows();
-        var out = [];
-        for (var i = 0; i < all.length && out.length < 30; i++) {
-          var e = all[i];
-          var hay = normArabic(e.item.title + " " + (e.raw.tags || "") + " " + (e.raw.description || ""));
-          if (hay.indexOf(q) !== -1) out.push(e.item);
-        }
-        return out;
-      } catch (e) {
-        return [];
+      var all = await mergedShows();
+      var out = [];
+      for (var i = 0; i < all.length && out.length < 30; i++) {
+        var e = all[i];
+        var hay = normArabic(e.item.title + " " + (e.raw.tags || "") + " " + (e.raw.description || ""));
+        if (hay.indexOf(q) !== -1) out.push(e.item);
       }
+      return out;
     },
 
     async getFilteredManga(args) {
@@ -503,19 +550,15 @@ function createSource(api, config) {
       var page = (args && args.page) || 1;
       if (page < 1) page = 1;
       if (!genre) return [];
-      try {
-        var which = isSpPlanetGenre(genre) ? "sp" : (isTgOnlyGenre(genre) ? "tg" : "both");
-        var all = await mergedShows(which);
-        var out = [];
-        for (var i = 0; i < all.length; i++) {
-          var e = all[i];
-          var ok = e.kind === "sp" ? matchGenreSp(e.raw, genre) : matchGenreTg(e.raw, genre);
-          if (ok) out.push(e.item);
-        }
-        return out.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-      } catch (e) {
-        return [];
+      var which = isSpPlanetGenre(genre) ? "sp" : (isTgOnlyGenre(genre) ? "tg" : "both");
+      var all = await mergedShows(which);
+      var out = [];
+      for (var i = 0; i < all.length; i++) {
+        var e = all[i];
+        var ok = e.kind === "sp" ? matchGenreSp(e.raw, genre) : matchGenreTg(e.raw, genre);
+        if (ok) out.push(e.item);
       }
+      return out.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
     },
 
     async getMangaDetails(args) {
@@ -630,33 +673,27 @@ function createSource(api, config) {
       var url = abs((args && args.url) || "");
       var ref = parseRef(url);
       if (!ref) return [];
-      try {
-        if (ref.kind === "sp") {
-          if (!ref.epSlug) return [];
-          return await fetchSpServers(ref.epSlug, url);
-        }
-        if (!ref.epId) return [];
-        return await fetchTgServers(ref.showId, ref.epId, url);
-      } catch (e) {
-        return [];
+      // Errors bubble up: an empty server list reads as "no video", while a
+      // thrown error shows the real reason (network / 403 / crypto).
+      if (ref.kind === "sp") {
+        if (!ref.epSlug) return [];
+        return await fetchSpServers(ref.epSlug, url);
       }
+      if (!ref.epId) return [];
+      return await fetchTgServers(ref.showId, ref.epId, url);
     },
 
     async getChapterContent(args) {
       var url = abs((args && args.url) || "");
       var ref = parseRef(url);
       if (!ref) return { kind: "video", servers: [] };
-      try {
-        var servers = [];
-        if (ref.kind === "sp") {
-          if (ref.epSlug) servers = await fetchSpServers(ref.epSlug, url);
-        } else if (ref.epId) {
-          servers = await fetchTgServers(ref.showId, ref.epId, url);
-        }
-        return { kind: "video", servers: servers };
-      } catch (e) {
-        return { kind: "video", servers: [] };
+      var servers = [];
+      if (ref.kind === "sp") {
+        if (ref.epSlug) servers = await fetchSpServers(ref.epSlug, url);
+      } else if (ref.epId) {
+        servers = await fetchTgServers(ref.showId, ref.epId, url);
       }
+      return { kind: "video", servers: servers };
     },
 
     async resolveServer(args) {
@@ -692,8 +729,11 @@ function createSource(api, config) {
       var hm = /^https?:\/\/([^/]+)/i.exec(url);
       if (hm) host = hm[1].toLowerCase();
       // Covers live on cdn.spacetoongo.com, which 403s any request carrying a
-      // carateen.tv referer (hotlink guard). Same-origin referer passes.
-      var referer = host && host.indexOf("carateen.tv") === -1
+      // site referer (hotlink guard). Same-origin referer passes; assets served
+      // by the site itself keep the site referer.
+      var own = baseUrl.replace(/^https?:\/\//, "").split("/")[0].toLowerCase();
+      var isOwn = host === own || (host.length > own.length && host.slice(-(own.length + 1)) === "." + own);
+      var referer = host && !isOwn
         ? "https://" + host + "/"
         : baseUrl + "/";
       return {

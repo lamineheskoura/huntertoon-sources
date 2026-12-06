@@ -1,10 +1,10 @@
 {
-  "version": "1.66.7",
+  "version": "1.66.8",
   "schema_version": 3,
   "runtime_api_version": "1.0",
-  "manifest_version": "2026.12.05.1",
+  "manifest_version": "2026.12.06.1",
   "generated_at": "2026-09-04T14:30:00Z",
-  "last_updated": "2026-12-05T00:00:00Z",
+  "last_updated": "2026-12-06T00:00:00Z",
   "sid_policy": "Stable 3-digit numeric source id (101-999). Assigned once, NEVER changed, NEVER reused after removal. Use for favorites/history/settings keys in app & server.",
   "min_app_version": "1.4.0",
   "repository": {
@@ -2543,7 +2543,7 @@
       "id": "carateen",
       "sid": 145,
       "name": "كراتين",
-      "version": "1.0.4",
+      "version": "1.1.0",
       "enabled": true,
       "status": "beta",
       "base_url": "https://carateen.tv",
@@ -2559,7 +2559,7 @@
       },
       "script": {
         "url": "sources/carateen/source.js",
-        "sha256": "4F6239CC25E3E196D5D350B897FDAC15753AB1BFC6277FCEB2CD7F9DBABD0912",
+        "sha256": "9f1c1dd48178639090d9ab95c511a01c293af6d87bf194560958715b106c76ae",
         "entry": "createSource"
       },
       "capabilities": {
@@ -2580,14 +2580,70 @@
         "language": "ar",
         "adult": false,
         "author": "HunterToon Team",
-        "description": "كراتين - Arabic cartoon/anime source (Vue SPA + encrypted JSON API). SP+TG catalogs, episodes, direct HLS via pure-JS AES-256-CBC.",
-        "changelog": "v1.0.4: fixed missing covers. Cover images are hosted on cdn.spacetoongo.com, which rejects any request carrying a carateen.tv Referer (403 hotlink guard), so getImageHeaders now sends a same-origin Referer for external cover hosts and keeps the carateen.tv Referer only for carateen.tv assets (posters). v1.0.3: homepage = full All-Works grid with load-more (recent fallback), all episodes unlocked. v1.0.2/1.0.1: crash fixes.",
+        "description": "كراتين - Arabic cartoon/anime source (Vue SPA + encrypted JSON API). SP show list on the homepage, TG catalog for its genres and search, episodes, direct HLS via pure-JS AES-256-CBC.",
+        "changelog": "v1.1.0: fixed the empty grid. The homepage fetched BOTH encrypted catalogs (2.3MB) in one call and decrypting them together exceeded the app's 10s JS CPU budget, so the app killed the call and showed nothing. The homepage now loads the SP catalog only (the TG catalog is pulled for TG genres and search), a failed request retries inside a bounded window, and transport errors are thrown instead of being swallowed into an empty list. v1.0.4: fixed missing covers. Cover images are hosted on cdn.spacetoongo.com, which rejects any request carrying a carateen.tv Referer (403 hotlink guard), so getImageHeaders now sends a same-origin Referer for external cover hosts and keeps the carateen.tv Referer only for carateen.tv assets (posters). v1.0.3: homepage = full All-Works grid with load-more (recent fallback), all episodes unlocked. v1.0.2/1.0.1: crash fixes.",
         "ai_translation": false
       },
       "display": {
         "alias": "سيرفر 97",
         "icon": {
           "seed": 145,
+          "icon_name": "movie"
+        },
+        "in_filters": [
+          "أنمي"
+        ]
+      }
+    },
+    "cartoony": {
+      "id": "cartoony",
+      "sid": 155,
+      "name": "كرتوني",
+      "version": "1.0.0",
+      "enabled": true,
+      "status": "beta",
+      "base_url": "https://cartoony.net",
+      "website_url": "https://cartoony.net",
+      "icon_url": "https://www.google.com/s2/favicons?sz=64&domain=cartoony.net",
+      "requires_cf": true,
+      "image_referer": "https://cartoony.net/",
+      "headers": {
+        "User-Agent": "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
+        "Accept": "application/json, text/plain, */*",
+        "Accept-Language": "ar,en-US;q=0.9,en;q=0.8",
+        "Referer": "https://cartoony.net/"
+      },
+      "script": {
+        "url": "sources/cartoony/source.js",
+        "sha256": "6b542155ef2b69635ab32d18d50d34ba0f769c3a421805d309896378c5411396",
+        "entry": "createSource"
+      },
+      "capabilities": {
+        "content_types": [
+          "anime"
+        ],
+        "supports_search": true,
+        "supports_filters": true,
+        "supports_lazy_chapters": false,
+        "supports_download": true,
+        "requires_cloudflare": true
+      },
+      "compatibility": {
+        "min_app_version": "1.4.0",
+        "runtime_api_version": "1.0"
+      },
+      "metadata": {
+        "language": "ar",
+        "adult": false,
+        "author": "HunterToon Team",
+        "description": "كرتوني - Arabic cartoon/anime source (same encrypted JSON API platform as carateen, mirror domain). SP show list on the homepage, TG catalog for its genres and search, episodes, direct HLS via pure-JS AES-256-CBC.",
+        "changelog": "v1.0.0: initial release. Same encrypted API platform as carateen on its own domain (cartoony.net): SP show list on the homepage, TG catalog for its genres and search, episodes and direct HLS links.",
+        "ai_translation": false
+      },
+      "display": {
+        "alias": "سيرفر 98",
+        "icon": {
+          "seed": 155,
           "icon_name": "movie"
         },
         "in_filters": [
