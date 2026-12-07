@@ -1,10 +1,10 @@
 {
-  "version": "1.66.8",
+  "version": "1.66.9",
   "schema_version": 3,
   "runtime_api_version": "1.0",
-  "manifest_version": "2026.12.06.1",
+  "manifest_version": "2026.12.07.1",
   "generated_at": "2026-09-04T14:30:00Z",
-  "last_updated": "2026-12-06T00:00:00Z",
+  "last_updated": "2026-12-07T00:00:00Z",
   "sid_policy": "Stable 3-digit numeric source id (101-999). Assigned once, NEVER changed, NEVER reused after removal. Use for favorites/history/settings keys in app & server.",
   "min_app_version": "1.4.0",
   "repository": {
@@ -2543,14 +2543,14 @@
       "id": "carateen",
       "sid": 145,
       "name": "كراتين",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "enabled": true,
       "status": "beta",
       "base_url": "https://carateen.tv",
       "website_url": "https://carateen.tv",
       "icon_url": "https://www.google.com/s2/favicons?sz=64&domain=carateen.tv",
       "requires_cf": true,
-      "image_referer": "https://carateen.tv/",
+      "image_referer": "https://cdn.spacetoongo.com/",
       "headers": {
         "User-Agent": "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
         "Accept": "application/json, text/plain, */*",
@@ -2581,7 +2581,7 @@
         "adult": false,
         "author": "HunterToon Team",
         "description": "كراتين - Arabic cartoon/anime source (Vue SPA + encrypted JSON API). SP show list on the homepage, TG catalog for its genres and search, episodes, direct HLS via pure-JS AES-256-CBC.",
-        "changelog": "v1.1.0: fixed the empty grid. The homepage fetched BOTH encrypted catalogs (2.3MB) in one call and decrypting them together exceeded the app's 10s JS CPU budget, so the app killed the call and showed nothing. The homepage now loads the SP catalog only (the TG catalog is pulled for TG genres and search), a failed request retries inside a bounded window, and transport errors are thrown instead of being swallowed into an empty list. v1.0.4: fixed missing covers. Cover images are hosted on cdn.spacetoongo.com, which rejects any request carrying a carateen.tv Referer (403 hotlink guard), so getImageHeaders now sends a same-origin Referer for external cover hosts and keeps the carateen.tv Referer only for carateen.tv assets (posters). v1.0.3: homepage = full All-Works grid with load-more (recent fallback), all episodes unlocked. v1.0.2/1.0.1: crash fixes.",
+        "changelog": "v1.1.1: fixed the missing covers. The covers are hosted on cdn.spacetoongo.com, which 403s any request carrying the site referer (hotlink guard), and the app sends the manifest image_referer with every cover request - so image_referer now points at the CDN origin (verified live: 403 with the carateen.tv referer, 200 image/jpeg with the CDN referer; the site's own poster assets accept it too). v1.1.0: fixed the empty grid. The homepage fetched BOTH encrypted catalogs (2.3MB) in one call and decrypting them together exceeded the app's 10s JS CPU budget, so the app killed the call and showed nothing. The homepage now loads the SP catalog only (the TG catalog is pulled for TG genres and search), a failed request retries inside a bounded window, and transport errors are thrown instead of being swallowed into an empty list. v1.0.4: fixed missing covers. Cover images are hosted on cdn.spacetoongo.com, which rejects any request carrying a carateen.tv Referer (403 hotlink guard), so getImageHeaders now sends a same-origin Referer for external cover hosts and keeps the carateen.tv Referer only for carateen.tv assets (posters). v1.0.3: homepage = full All-Works grid with load-more (recent fallback), all episodes unlocked. v1.0.2/1.0.1: crash fixes.",
         "ai_translation": false
       },
       "display": {
@@ -2599,14 +2599,14 @@
       "id": "cartoony",
       "sid": 155,
       "name": "كرتوني",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "enabled": true,
       "status": "beta",
       "base_url": "https://cartoony.net",
       "website_url": "https://cartoony.net",
       "icon_url": "https://www.google.com/s2/favicons?sz=64&domain=cartoony.net",
       "requires_cf": true,
-      "image_referer": "https://cartoony.net/",
+      "image_referer": "https://cdn.spacetoongo.com/",
       "headers": {
         "User-Agent": "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
         "Accept": "application/json, text/plain, */*",
@@ -2637,7 +2637,7 @@
         "adult": false,
         "author": "HunterToon Team",
         "description": "كرتوني - Arabic cartoon/anime source (same encrypted JSON API platform as carateen, mirror domain). SP show list on the homepage, TG catalog for its genres and search, episodes, direct HLS via pure-JS AES-256-CBC.",
-        "changelog": "v1.0.0: initial release. Same encrypted API platform as carateen on its own domain (cartoony.net): SP show list on the homepage, TG catalog for its genres and search, episodes and direct HLS links.",
+        "changelog": "v1.0.1: fixed the missing covers. The covers are hosted on cdn.spacetoongo.com, which 403s any request carrying the site referer (hotlink guard), and the app sends the manifest image_referer with every cover request - so image_referer now points at the CDN origin (verified live: 403 with the cartoony.net referer, 200 image/jpeg with the CDN referer). v1.0.0: initial release. Same encrypted API platform as carateen on its own domain (cartoony.net): SP show list on the homepage, TG catalog for its genres and search, episodes and direct HLS links.",
         "ai_translation": false
       },
       "display": {
