@@ -229,6 +229,21 @@ Downloader rules:
 
 ### Notes for specific sources
 
+- `animewitcher`
+  - Backend is Cloud Firestore + Algolia, both plain HTTPS (`requiresCloudflare: false`).
+  - Firestore rules reject an explicit `pageSize` (HTTP 403 "Missing or insufficient
+    permissions"); list with the default page size and paginate with `pageToken`
+    only. `anime_list/{id}/episodes` (the parent collection) is not listable, but
+    `anime_list/{id}/episodes/{epId}` and
+    `anime_list/{id}/episodes/{epId}/servers` are - the episode ids come from
+    `anime_list/{id}/episodes_summery/summery`.
+  - Catalog + search: the app's own public Algolia index (`series`,
+    `series_date_created`, facets on `tags`).
+  - Server links are page URLs; the source resolves them on demand
+    (`resolveServer`): Pixeldrain -> `api/file/<id>`, MediaFire -> the
+    "Download file" button (the attributes wrap over several lines, so a
+    regex is required, not the app's fixed word pair), Firestream ->
+    `downloadUrl`, StreamTape -> the `norobotlink` token.
 - `azora`
   - API pages can work while reader HTML still fails.
   - Reader extraction should prefer raw reader HTML parsing and proxied URL normalization.
