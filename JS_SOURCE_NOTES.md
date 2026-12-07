@@ -229,6 +229,23 @@ Downloader rules:
 
 ### Notes for specific sources
 
+- `arabic_toons`
+  - Built on `arabic-toons.com`, the OPEN upstream site of the same Arabic
+    cartoon catalog the `Anime Cartoon Full` APK serves. The APK's own API
+    (`base-v16.apps-anime.com`) is Cloudflare-blocked per IP, and its video
+    gateway needs an AndroidKeyStore ECDSA signature plus Play Integrity, so
+    it cannot be replayed from a JS source.
+  - Plain HTTPS, no CF challenge: `requiresCloudflare: false`.
+  - Catalog: `cartoon.php` (series) / `movies.php` (movies), paginated with
+    `?next=<page>`. Search: `search_results.php?q=<q>&ajax=1` (JSON).
+  - A "series page" IS episode 1: it carries the poster (`og:image`), the
+    series title (`h1.series-title`) and the whole episode grid
+    (`data-episode-id` + `episode-number`).
+  - The playable file is embedded in the episode page as a plain JS constant
+    (`const videoSrc = "<mp4>?tkn=...">`). The token is minted for the
+    requesting IP, so the page must be fetched on the device that plays it.
+  - The poster host answers 403 without a site Referer - `image_referer`
+    must stay `https://www.arabic-toons.com/`.
 - `animewitcher`
   - Backend is Cloud Firestore + Algolia, both plain HTTPS (`requiresCloudflare: false`).
   - Firestore rules reject an explicit `pageSize` (HTTP 403 "Missing or insufficient

@@ -1,10 +1,10 @@
 {
-  "version": "1.67.0",
+  "version": "1.68.0",
   "schema_version": 3,
   "runtime_api_version": "1.0",
-  "manifest_version": "2026.12.07.2",
+  "manifest_version": "2026.12.07.3",
   "generated_at": "2026-09-04T14:30:00Z",
-  "last_updated": "2026-12-07T00:00:00Z",
+  "last_updated": "2026-12-07T07:00:00Z",
   "sid_policy": "Stable 3-digit numeric source id (101-999). Assigned once, NEVER changed, NEVER reused after removal. Use for favorites/history/settings keys in app & server.",
   "min_app_version": "1.4.0",
   "repository": {
@@ -3330,6 +3330,62 @@
         "alias": "سيرفر 99",
         "icon": {
           "seed": 158,
+          "icon_name": "movie"
+        },
+        "in_filters": [
+          "أنمي"
+        ]
+      }
+    },
+    "arabic_toons": {
+      "id": "arabic_toons",
+      "sid": 159,
+      "name": "مسلسلات كرتون و انمي (أرابيك تونز)",
+      "version": "1.0.0",
+      "enabled": true,
+      "status": "beta",
+      "base_url": "https://www.arabic-toons.com",
+      "website_url": "https://www.arabic-toons.com",
+      "icon_url": "https://www.google.com/s2/favicons?sz=64&domain=arabic-toons.com",
+      "requires_cf": false,
+      "image_referer": "https://www.arabic-toons.com/",
+      "headers": {
+        "User-Agent": "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "ar,en-US;q=0.9,en;q=0.8",
+        "Referer": "https://www.arabic-toons.com/"
+      },
+      "script": {
+        "url": "sources/arabic_toons/source.js",
+        "sha256": "249d03063550607d121dbdb6f51b9a4a5ed86a563f6b9e6c6739f684e84a207a",
+        "entry": "createSource"
+      },
+      "capabilities": {
+        "content_types": [
+          "anime"
+        ],
+        "supports_search": true,
+        "supports_filters": true,
+        "supports_lazy_chapters": false,
+        "supports_download": true,
+        "requires_cloudflare": false
+      },
+      "compatibility": {
+        "min_app_version": "1.4.0",
+        "runtime_api_version": "1.0"
+      },
+      "metadata": {
+        "language": "ar",
+        "adult": false,
+        "author": "HunterToon Team",
+        "description": "مسلسلات كرتون و انمي مدبلجة - مصدر مبني على موقع أرابيك تونز (arabic-toons.com)، وهو الموقع المفتوح الذي يقدّم نفس محتوى تطبيق مسلسلات كرتون وأنمي. الكتالوج من صفحات cartoon.php / movies.php، البحث من search_results.php، والحلقات من شبكة الحلقات داخل صفحة السلسلة. رابط الفيديو mp4 يؤخذ من ثابت videoSrc داخل صفحة الحلقة (CDN: stream.foupix.com).",
+        "changelog": "v1.0.0: مصدر جديد. واجهة برمجية التطبيق الأصلية (base-v16.apps-anime.com) محجوبة بـ Cloudflare على مستوى الشبكة، وبوابة استخراج الفيديو تتطلب توقيع ECDSA من AndroidKeyStore + Play Integrity - لذلك بُني المصدر على الموقع المفتوح arabic-toons.com الذي يستضيف نفس المحتوى. التحقق حي: 21 عنصراً في الرئيسية، صفحتان، 14 نتيجة بحث، 21 فيلماً في فلتر 'أفلام'، 34 حلقة في صفحة التفاصيل، ورابط mp4 صالح (200 video/mp4) لحلقة سلسلة وحلقة فيلم.",
+        "ai_translation": false
+      },
+      "display": {
+        "alias": "سيرفر 100",
+        "icon": {
+          "seed": 159,
           "icon_name": "movie"
         },
         "in_filters": [
