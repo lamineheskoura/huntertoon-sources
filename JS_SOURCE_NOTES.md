@@ -324,3 +324,42 @@ Downloader rules:
     rejects). The manifest carries the same single space so both paths agree.
     Verified live on the app's Dart stack: space referer => 200 image/webp,
     site referer => 403.
+- `ezmanga`
+  - The site (ezmanga.org) is an Angular SSR app whose frontend talks to a
+    JSON API on `vapi.ezmanga.org/api/v1`. The source uses that API: it is
+    the same data the pages render, with real pagination and the chapter lock
+    flags, and it answers from anywhere.
+  - Endpoints used: `/series?page=&perPage=` (catalog, 860 series),
+    `/series?genre=<slug>` and `/series?type=MANHWA` (filters),
+    `/series/search?q=` (search), `/series/genres` (40 genres),
+    `/series/<slug>` (details), `/series/<slug>/chapters?page=&perPage=100`
+    (chapters, `totalPages` drives `fetchMoreChapters`) and
+    `/series/<slug>/chapters/<chapter>` (the reader pages, each with its real
+    width/height - the source sends them as `imageAspects`).
+  - Slugs can carry an apostrophe (`the-tyrant's-overprotective-contract-mother`).
+    The API accepts the percent-encoded slug, so the source always encodes the
+    slug it puts in an API URL.
+  - The chapters the site sells (`price > 0`, `requiresPurchase`) are listed as
+    locked, and the site serves no page images for them. The source does not
+    try to work around that.
+  - The site and its media host sit behind Cloudflare and answer datacenter
+    IPs with a firewall block, so the source declares `requiresCloudflare` and
+    lets the app drive its CF-aware transport. The reader image bytes could
+    not be fetched from the build network for that reason; the cover and the
+    page URLs come straight from the API.
+- `readcomicsonline`
+  - The site (readcomicsonline.lol) is a Next.js app that renders every list,
+    detail and reader page server side, so plain GETs return the markup.
+  - The private JSON API is NOT used - robots.txt disallows `/api/`.
+  - The catalog (`/comics`) and the genre pages carry a JSON-LD `ItemList`;
+    the search page has no JSON-LD, so its SSR cards are read instead (the
+    anchor href plus the alt text of its cover). The cover URL is built from
+    the slug (`cdn.readcomicsonline.lol/covers/<slug>/1.webp`).
+  - A detail page lists every issue the site knows (the long runs carry
+    hundreds of them), so the chapter list needs no paging - the issue slug
+    is the second path segment, which is not always a number (`Spawn-Collection-TPB-8`).
+  - The reader page carries the page URLs of the whole issue in its RSC
+    payload; the source reads the `pNNN` numbers and rebuilds the URLs from
+    the known slug and issue.
+  - The image CDN answers 200 with any Referer (or none), so the site referer
+    is enough. No Cloudflare challenge is needed.

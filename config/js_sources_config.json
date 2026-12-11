@@ -1,8 +1,8 @@
 {
-  "version": "1.69.3",
+  "version": "1.69.4",
   "schema_version": 3,
   "runtime_api_version": "1.0",
-  "manifest_version": "2026.12.11.4",
+  "manifest_version": "2026.12.11.5",
   "generated_at": "2026-09-04T14:30:00Z",
   "last_updated": "2026-12-11T00:00:00Z",
   "sid_policy": "Stable 3-digit numeric source id (101-999). Assigned once, NEVER changed, NEVER reused after removal. Use for favorites/history/settings keys in app & server.",
@@ -3443,6 +3443,119 @@
         "alias": "سيرفر 101",
         "icon": {
           "seed": 160,
+          "icon_name": "auto_stories"
+        },
+        "in_filters": [
+          "مانهوا"
+        ]
+      }
+    },
+    "ezmanga": {
+      "id": "ezmanga",
+      "sid": 161,
+      "name": "EzManga",
+      "version": "1.0.0",
+      "enabled": true,
+      "status": "beta",
+      "base_url": "https://ezmanga.org",
+      "website_url": "https://ezmanga.org",
+      "icon_url": "https://www.google.com/s2/favicons?sz=64&domain=ezmanga.org",
+      "requires_cf": true,
+      "image_referer": "https://ezmanga.org/",
+      "headers": {
+        "User-Agent": "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
+        "Accept": "application/json, text/plain, */*",
+        "Accept-Language": "en-US,en;q=0.9",
+        "Referer": "https://ezmanga.org/",
+        "Origin": "https://ezmanga.org"
+      },
+      "script": {
+        "url": "sources/ezmanga/source.js",
+        "sha256": "CDD7A310AF8F22C58B15C1914A65A0EA29808F32A11BF0689AF1EF9990AF9FEA",
+        "entry": "createSource"
+      },
+      "capabilities": {
+        "content_types": [
+          "manhwa"
+        ],
+        "supports_search": true,
+        "supports_filters": true,
+        "supports_lazy_chapters": true,
+        "supports_download": true,
+        "requires_cloudflare": true
+      },
+      "compatibility": {
+        "min_app_version": "1.4.0",
+        "runtime_api_version": "1.0"
+      },
+      "metadata": {
+        "language": "en",
+        "adult": false,
+        "author": "HunterToon Team",
+        "description": "EzManga - English manhwa catalogue (ezmanga.org). The source drives the site's own JSON API (vapi.ezmanga.org): the catalog (860 series), search, the genre filters (40 genres), every detail page with its full chapter list and the reader pages with their real aspect ratios. The chapters the site sells (price > 0) are listed as locked - the site serves no page images for them. The site and its media host sit behind Cloudflare, so the source declares requiresCloudflare and lets the app drive its CF-aware transport.",
+        "changelog": "v1.0.0: new source. Catalog, search, genre filters, details, the full chapter list (paged 100 at a time, lazy loading through fetchMoreChapters) and the reader pages. The paid chapters keep the site's own lock flag. The site sits behind Cloudflare and answers datacenter IPs with a firewall block, so the source declares requiresCloudflare.",
+        "ai_translation": false
+      },
+      "display": {
+        "alias": "سيرفر 102",
+        "icon": {
+          "seed": 161,
+          "icon_name": "auto_stories"
+        },
+        "in_filters": [
+          "مانهوا"
+        ]
+      }
+    },
+    "readcomicsonline": {
+      "id": "readcomicsonline",
+      "sid": 162,
+      "name": "Read Comics Online",
+      "version": "1.0.0",
+      "enabled": true,
+      "status": "beta",
+      "base_url": "https://readcomicsonline.lol",
+      "website_url": "https://readcomicsonline.lol",
+      "icon_url": "https://www.google.com/s2/favicons?sz=64&domain=readcomicsonline.lol",
+      "requires_cf": false,
+      "image_referer": "https://readcomicsonline.lol/",
+      "headers": {
+        "User-Agent": "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+        "Accept-Language": "en-US,en;q=0.9",
+        "Referer": "https://readcomicsonline.lol/"
+      },
+      "script": {
+        "url": "sources/readcomicsonline/source.js",
+        "sha256": "AF03BEA3197E7D7CBDAD70147DEEDF0313807512A63CE0A525338D0A036B678C",
+        "entry": "createSource"
+      },
+      "capabilities": {
+        "content_types": [
+          "manhwa"
+        ],
+        "supports_search": true,
+        "supports_filters": true,
+        "supports_lazy_chapters": false,
+        "supports_download": true,
+        "requires_cloudflare": false
+      },
+      "compatibility": {
+        "min_app_version": "1.4.0",
+        "runtime_api_version": "1.0"
+      },
+      "metadata": {
+        "language": "en",
+        "adult": false,
+        "author": "HunterToon Team",
+        "description": "Read Comics Online - English comic catalogue (readcomicsonline.lol). The source reads the server rendered pages: the JSON-LD ItemList of the catalog and of the genre pages, the SSR cards of the search, the issue list of every comic (the long runs carry hundreds of issues) and the reader pages on cdn.readcomicsonline.lol. The private JSON API is not used - robots.txt disallows /api/.",
+        "changelog": "v1.0.0: new source. The catalog (227 comics), search, the 17 genre pages, every detail page with its full issue list and the reader pages. The site needs no Cloudflare challenge.",
+        "ai_translation": false
+      },
+      "display": {
+        "alias": "سيرفر 103",
+        "icon": {
+          "seed": 162,
           "icon_name": "auto_stories"
         },
         "in_filters": [
