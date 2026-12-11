@@ -284,3 +284,27 @@ Downloader rules:
     no `needsTranslation` lane - a chapter the server refuses is refused here
     too, and a closed chapter-list route falls back to the gate-free number
     list with every chapter locked.
+- `comix`
+  - One source for the three mirrors of the same platform: `comix.st`,
+    `comix.li`, `comix.ws`. The first host that answers wins and stays in use
+    until it fails.
+  - SAFE titles only. Every list/search/filter asks the API for
+    `content_rating[]=safe`, every returned item is re-checked
+    (`contentRating === "safe"`), the adult genres (Adult, Ecchi, Hentai,
+    Mature, Smut) are not in the filter taxonomy, and a detail page whose
+    rating is not `safe` is refused instead of returned.
+  - The API signs every request. The source fetches the live
+    `secure-*.js` module from the homepage and evaluates it in QuickJS with
+    browser shims; the module installs the request interceptor that mints the
+    `_` token and the response interceptor that decrypts the payload. The
+    module arms an anti-tamper probe through `setTimeout`/`setInterval` at
+    eval time, so both are made inert for the eval and restored afterwards.
+  - Answers come in three shapes: plain JSON, a JSON envelope (`{"e":...}`,
+    `x-enc: 2`) and a binary body (`x-enc: 3`) that is `deflate-raw`
+    compressed. QuickJS has no `DecompressionStream`, so the source ships its
+    own inflate plus `Blob`/`DecompressionStream`/`Response` shims.
+  - Reader images must be fetched WITHOUT a Referer: the image CDN answers
+    403 to any non-empty one (including the site's own). `getImageHeaders`
+    returns an empty `Referer` for page images and the site referer only for
+    the covers on `comix.st/images/`. The empty value must stay in the map -
+    dropping the key lets the app merge its site-referer fallback back in.
