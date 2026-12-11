@@ -137,6 +137,9 @@ function createSource(api, config) {
       .replace(/^-|-$/g, "");
   }
 
+  // genre name -> site slug (the site slugs do not always match the label)
+  var genreSlugs = {};
+
   // the API returns the page size with every image; keep it for the reader
   var lastAspects = null;
 
@@ -173,7 +176,7 @@ function createSource(api, config) {
         var genre = (args && args.genre) || "";
         var type = (args && args.type) || "";
         var url = apiBase + "/series?page=" + page + "&perPage=" + PER_PAGE;
-        if (genre) url += "&genre=" + encodeURIComponent(slugify(genre));
+        if (genre) url += "&genre=" + encodeURIComponent(genreSlugs[genre] || slugify(genre));
         else if (type) url += "&type=" + encodeURIComponent(String(type).toUpperCase());
         return mapSeriesList(await fetchJson(url));
       } catch (e) {
@@ -191,6 +194,7 @@ function createSource(api, config) {
           if (!name || seen[name]) continue;
           seen[name] = true;
           out.push(name);
+          genreSlugs[name] = (list[i] && list[i].slug) || slugify(name);
         }
         if (out.length) return { genres: out, types: ["manhwa"] };
       } catch (e) {}

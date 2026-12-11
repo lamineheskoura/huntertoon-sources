@@ -12,7 +12,7 @@ function createSource(api, config) {
   // runtime that rebuilds the source object does not refetch/reeval 200KB.
   var G = typeof globalThis !== "undefined" ? globalThis : this;
   if (!G.__comixState) {
-    G.__comixState = { base: hosts[0], hostIndex: 0, secure: null, init: null };
+    G.__comixState = { base: hosts[0], hostIndex: 0, secure: null, init: null, pageHost: null };
   }
   var state = G.__comixState;
 
@@ -717,7 +717,93 @@ function createSource(api, config) {
     if (!match) return [];
     var data = await apiGet("/api/v1/chapters/" + match[1], { v: 0, w: 0 }, chapterUrl);
     var items = data && data.pages && data.pages.items;
-    return Object.prototype.toString.call(items) === "[object Array]" ? items : [];
+    if (Object.prototype.toString.call(items) !== "[object Array]") return [];
+    await normalizePageHosts(items);
+    return items;
+  }
+
+  // The page image CDN serves every page from a pool of throwaway hosts
+  // (1xx.<something>.site) and the API hands out a random host per page. A
+  // good share of those hosts time out, and the app then retries the same
+  // dead URL forever - the chapter opens with holes that never fill.
+  // Every host serves EVERY path (verified live: a path that failed on one
+  // host answers 200 on another), so the chapter is moved onto one host
+  // that answers. The winner is probed once and reused for the session.
+  var IMAGE_PROBE_LIMIT = 6;
+
+  function hostOf(url) {
+    var m = String(url || "").match(/^https?:\/\/([^/]+)/i);
+    return m ? m[1] : "";
+  }
+
+  function imageHeaders() {
+    return {
+      "User-Agent": userAgent,
+      "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*;q=0.8",
+      "Accept-Language": "en-US,en;q=0.9",
+      // The CDN answers 403 to ANY non-empty Referer and 200 to one it
+      // trims to nothing (absent, empty or whitespace only).
+      "Referer": " "
+    };
+  }
+
+  async function probeImageHost(host, path) {
+    try {
+      var res = await api.http("https://" + host + path, { method: "HEAD", headers: imageHeaders() });
+      return !!(res && res.ok && res.status === 200);
+    } catch (e) {
+      return false;
+    }
+  }
+
+  async function normalizePageHosts(items) {
+    var list = items || [];
+    if (!list.length) return list;
+    var sample = String((list[0] && list[0].url) || "");
+    var samplePath = sample.replace(/^https?:\/\/[^/]+/, "");
+    if (!samplePath || samplePath === sample) return list;
+    var siteHost = hostOf(state.base);
+    var hosts = [];
+    for (var i = 0; i < list.length && hosts.length < IMAGE_PROBE_LIMIT; i++) {
+      var url = String((list[i] && list[i].url) || "");
+      var host = hostOf(url);
+      if (!host || host === siteHost || hosts.indexOf(host) >= 0) continue;
+      hosts.push(host);
+    }
+    if (!hosts.length) return list;
+    var candidates = [];
+    for (var h = 0; h < hosts.length && candidates.length < IMAGE_PROBE_LIMIT; h++) {
+      if (candidates.indexOf(hosts[h]) < 0) candidates.push(hosts[h]);
+    }
+    var good = "";
+    // the cached winner first (one request), then the pool in parallel
+    if (state.pageHost && await probeImageHost(state.pageHost, samplePath)) {
+      good = state.pageHost;
+    } else {
+      var pending = 0;
+      var pool = candidates.filter(function (host) { return host !== state.pageHost; });
+      pending = pool.length;
+      if (!pending) return list;
+      await new Promise(function (resolve) {
+        pool.forEach(function (host) {
+          probeImageHost(host, samplePath).then(function (ok) {
+            if (ok && !good) good = host;
+            pending--;
+            if (pending <= 0 || good) resolve();
+          });
+        });
+      });
+    }
+    if (!good) return list;
+    state.pageHost = good;
+    for (var j = 0; j < list.length; j++) {
+      var item = list[j];
+      if (!item || !item.url) continue;
+      var m = String(item.url).match(/^(https?:\/\/[^/]+)(.*)$/);
+      if (!m || m[1] === siteHost) continue;
+      item.url = "https://" + good + m[2];
+    }
+    return list;
   }
 
   function imageAspects(items) {
@@ -877,13 +963,9 @@ function createSource(api, config) {
       // (an empty manifest image_referer falls back to the site URL), so the
       // one value that survives every path is a single space - the server
       // trims it and serves the image.
-      var referer = url.indexOf(state.base + "/images/") === 0 ? state.base + "/" : " ";
-      return {
-        "User-Agent": userAgent,
-        "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
-        "Accept-Language": "en-US,en;q=0.9",
-        "Referer": referer
-      };
+      var headers = imageHeaders();
+      if (url.indexOf(state.base + "/images/") === 0) headers["Referer"] = state.base + "/";
+      return headers;
     },
 
     sanitizeCoverUrl(args) {

@@ -324,6 +324,20 @@ Downloader rules:
     rejects). The manifest carries the same single space so both paths agree.
     Verified live on the app's Dart stack: space referer => 200 image/webp,
     site referer => 403.
+  - The page image CDN serves every page from a pool of throwaway hosts
+    (`1xx.<something>.site`) and the chapter API hands out a RANDOM host per
+    page: a chapter of 119 pages was spread over 66 hosts, and about a quarter
+    of those hosts time out (`UND_ERR_CONNECT_TIMEOUT`). Those pages hung in
+    the app forever (the app retried the same dead URL) while the rest of the
+    chapter displayed fine.
+  - Every host serves EVERY path (verified live: a path that failed on one
+    host answers 200 on another, and one host served 119/119 pages of a
+    chapter and 20/20 pages of another series). So the chapter is moved onto
+    ONE host that answers: the hosts are probed with a HEAD request (up to 6
+    candidates, in parallel, the winner is cached in the session state and
+    reused), and the page URLs are rewritten onto it. If no host answers, the
+    original URLs are kept. Verified live: 244/244 page images answer 200
+    (before: 15-20 of 119 timed out per chapter).
 - `ezmanga`
   - The site (ezmanga.org) is an Angular SSR app whose frontend talks to a
     JSON API on `vapi.ezmanga.org/api/v1`. The source uses that API: it is
@@ -342,6 +356,8 @@ Downloader rules:
   - The chapters the site sells (`price > 0`, `requiresPurchase`) are listed as
     locked, and the site serves no page images for them. The source does not
     try to work around that.
+  - The genre filter uses the slug the API hands out (`/series/genres` returns
+    `{name, slug}` pairs), never a slug made up from the label.
   - The site and its media host sit behind Cloudflare and answer datacenter
     IPs with a firewall block, so the source declares `requiresCloudflare` and
     lets the app drive its CF-aware transport. The reader image bytes could
@@ -363,3 +379,15 @@ Downloader rules:
     the known slug and issue.
   - The image CDN answers 200 with any Referer (or none), so the site referer
     is enough. No Cloudflare challenge is needed.
+  - The genre filter uses `/comics?genre=<label>` (the catalog renders the
+    filtered cards), with the `/genre/<slug>` page as the fallback. The site's
+    own "Movies & TV" link is broken ON THE SITE (its slug `movies-%26-tv`
+    answers the site's own 404 page with no items, although the site's
+    counters say 5) - the catalog filter is the path that returns those 5.
+  - The genre label -> site slug map is read from the site (`/genres` counter
+    rows carry `href="/genre/<slug>"` plus the name), never slugified from the
+    label.
+  - The genres of a detail page are the COMIC's own, read from the genre
+    chips of the title card (they appear twice: mobile + desktop markup, so
+    they are de-duplicated). The nav menu and the "Popular:" row carry other
+    genre links that belong to no comic.

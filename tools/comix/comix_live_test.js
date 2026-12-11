@@ -93,6 +93,33 @@ function assert(ok, message) {
   const coverHeaders = src.getImageHeaders({ url: details.coverUrl });
   assert(coverHeaders.Referer.length > 0, "covers carry the site referer");
 
+  // The page image CDN serves every page from a pool of throwaway hosts and
+  // the API hands out a random host per page, so a good share of the pages
+  // pointed at a host that times out. The source moves the whole chapter onto
+  // one host that answers - check that, and that the pages really load.
+  const pageHosts = {};
+  for (const u of content.imageUrls) {
+    const host = u.replace(/^https?:\/\/([^/]+).*/, "$1");
+    pageHosts[host] = (pageHosts[host] || 0) + 1;
+  }
+  console.log("page image hosts:", Object.keys(pageHosts).length);
+  assert(Object.keys(pageHosts).length === 1, "every page of the chapter uses one host");
+
+  let imageOk = 0;
+  let imageBad = 0;
+  for (const u of content.imageUrls) {
+    try {
+      const res = await fetch(u, { headers: src.getImageHeaders({ url: u }), redirect: "follow" });
+      if (res.body) res.body.cancel();
+      if (res.status === 200) imageOk++;
+      else imageBad++;
+    } catch (e) {
+      imageBad++;
+    }
+  }
+  console.log("page images:", imageOk, "ok /", imageBad, "bad");
+  assert(imageBad === 0, "every page image answers 200");
+
   const img = await fetch(content.imageUrls[0], { headers: pageHeaders });
   console.log("image:", img.status, img.headers.get("content-type"));
   assert(img.status === 200, "page image downloads");

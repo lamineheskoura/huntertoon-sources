@@ -151,13 +151,20 @@ function createSource(api, config) {
     return items.slice(start, start + PAGE_SIZE);
   }
 
+  // genre name -> site slug (the site slugs do not always match the label)
+  var genreSlugs = {};
+
   function parseGenres(html) {
+    // the detail page carries the comic's own genres as chips (the only
+    // genre links with an "inline-flex" class); the nav menu and the
+    // "Popular:" row carry other genre links that are NOT this comic's.
     var out = [];
     var seen = {};
-    var re = /<a[^>]+href="\/genre\/[^"]+"[^>]*>\s*<span[^>]*>([^<]*)<\/span>/g;
+    var re = /<a\s([^>]*href="\/genre\/[^"]+"[^>]*)>([^<]*)<\/a>/g;
     var m;
     while ((m = re.exec(String(html || "")))) {
-      var name = clean(m[1]);
+      if (!/\binline-flex\b/.test(m[1])) continue;
+      var name = clean(m[2]);
       if (!name || seen[name]) continue;
       seen[name] = true;
       out.push(name);
@@ -195,9 +202,15 @@ function createSource(api, config) {
   }
 
   function metaContent(html, name) {
-    var re = new RegExp("<meta[^>]+name=\"" + name + "\"[^>]+content=\"([^\"]*)\"", "i");
+    var re = new RegExp("<meta[^>]+(?:name|property)=\"" + name + "\"[^>]+content=\"([^\"]*)\"", "i");
     var m = String(html || "").match(re);
     return m ? clean(m[1]) : "";
+  }
+
+  // the year is in the title of the long runs ("The Walking Dead Deluxe (2020-)")
+  function yearOf(title) {
+    var m = String(title || "").match(/\((\d{4})/);
+    return m ? m[1] : "";
   }
 
   return {
@@ -233,10 +246,18 @@ function createSource(api, config) {
         var page = (args && args.page) || 1;
         var genre = (args && args.genre) || "";
         if (genre) {
-          var slug = String(genre).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-          var html = await fetchHtml(baseUrl + "/genre/" + slug);
-          var items = toItems(parseItemList(html));
-          if (!items.length) items = toItems(parseCards(html));
+          // the catalog accepts the genre LABEL as a query param and renders
+          // the filtered cards; the /genre/<slug> pages carry a JSON-LD
+          // ItemList, but the slug of the site's own "Movies & TV" link is
+          // broken there (404), so the catalog filter is the reliable one.
+          var html = await fetchHtml(baseUrl + "/comics?genre=" + encodeURIComponent(genre));
+          var items = toItems(parseCards(html));
+          if (!items.length) {
+            var slug = genreSlugs[genre] || String(genre).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+            var genreHtml = await fetchHtml(baseUrl + "/genre/" + slug);
+            items = toItems(parseItemList(genreHtml));
+            if (!items.length) items = toItems(parseCards(genreHtml));
+          }
           return pageSlice(items, page);
         }
         return await this.getHomepageManga({ page: page });
@@ -250,18 +271,19 @@ function createSource(api, config) {
         var html = await fetchHtml(baseUrl + "/genres");
         // the page lists the genres twice: a counter row (span) and a card grid (h2)
         var patterns = [
-          /<a[^>]+href="\/genre\/[^"]+"[^>]*>\s*<span[^>]*>([^<]*)<\/span>/g,
-          /<a[^>]+href="\/genre\/[^"]+"[^>]*>[\s\S]{0,400}?<h2[^>]*>([^<]*)<\/h2>/g
+          /<a[^>]+href="\/genre\/([^"]+)"[^>]*>\s*<span[^>]*>([^<]*)<\/span>/g,
+          /<a[^>]+href="\/genre\/([^"]+)"[^>]*>[\s\S]{0,400}?<h2[^>]*>([^<]*)<\/h2>/g
         ];
         var out = [];
         var seen = {};
         for (var p = 0; p < patterns.length; p++) {
           var m;
           while ((m = patterns[p].exec(html))) {
-            var name = clean(m[1]);
+            var name = clean(m[2]);
             if (!name || seen[name]) continue;
             seen[name] = true;
             out.push(name);
+            genreSlugs[name] = m[1];
           }
         }
         if (out.length) return { genres: out, types: ["manga"] };
@@ -275,16 +297,22 @@ function createSource(api, config) {
       var slug = slugOf(url);
       var h1 = html.match(/<h1[^>]*>([\s\S]{0,300}?)<\/h1>/);
       var title = h1 ? clean(h1[1]) : prettySlug(slug);
+      if (!title) title = prettySlug(slug);
+      // og:description carries the publisher blurb, the meta one a one-liner
+      var description = metaContent(html, "og:description") || metaContent(html, "description");
+      // no status: the only status badge on the page belongs to the
+      // "You May Also Like" cards, not to this comic
       return {
-        title: title || prettySlug(slug),
+        title: title,
         coverUrl: coverFor(url),
-        description: metaContent(html, "description"),
+        description: description,
         genres: parseGenres(html),
         chapters: parseChapters(html, slug),
         originalUrl: url,
         hasMoreChapters: false,
         lastFetchedPage: 1,
-        contentType: "manga"
+        contentType: "manga",
+        year: yearOf(title)
       };
     },
 

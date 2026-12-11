@@ -54,12 +54,28 @@ function assert(ok, message) {
   console.log("filtered:", filtered.length, filtered.slice(0, 3).map((x) => x.title).join(" | "));
   assert(filtered.length > 0, "genre filter returns results");
 
+  // a label whose site slug is not the slugified label
+  const odd = tax.genres.filter((g) => /[^a-z0-9 ]/i.test(g))[0];
+  if (odd) {
+    const oddFiltered = await src.getFilteredManga({ genre: odd, page: 1 });
+    console.log("filtered [" + odd + "]:", oddFiltered.length);
+    assert(oddFiltered.length > 0, "a label with punctuation filters through its site slug");
+  }
+
+  // every genre of the taxonomy must return something
+  for (const g of tax.genres) {
+    const r = await src.getFilteredManga({ genre: g, page: 1 });
+    assert(r.length > 0, 'genre "' + g + '" returns results');
+  }
+
   const detail = await src.getMangaDetails({ url: home[0].detailUrl });
   console.log("detail:", detail.title, "| chapters:", detail.chapters.length, "| genres:", detail.genres.join(", "));
   assert(!!detail.title, "details load");
   assert(detail.chapters.length > 0, "chapters load");
   assert(detail.genres.length > 0, "genres load");
   assert(!!detail.description, "description loads");
+  // the genres must be the comic's own, not the site-wide nav menu
+  assert(detail.genres.length < tax.genres.length, "detail genres are the comic's own, not the whole nav menu");
 
   const chapter = detail.chapters[0];
   const pages = await src.getChapterPages({ url: chapter.url });
