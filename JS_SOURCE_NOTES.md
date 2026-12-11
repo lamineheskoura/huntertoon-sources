@@ -299,6 +299,9 @@ Downloader rules:
     `_` token and the response interceptor that decrypts the payload. The
     module arms an anti-tamper probe through `setTimeout`/`setInterval` at
     eval time, so both are made inert for the eval and restored afterwards.
+    The app's QuickJS build has no BigInt literals, so a parse failure retries
+    the eval with numeric `n` suffixes dropped (never on runtime errors; the
+    signing path never uses bigint values).
   - Answers come in three shapes: plain JSON, a JSON envelope (`{"e":...}`,
     `x-enc: 2`) and a binary body (`x-enc: 3`) that is `deflate-raw`
     compressed. QuickJS has no `DecompressionStream`, so the source ships its

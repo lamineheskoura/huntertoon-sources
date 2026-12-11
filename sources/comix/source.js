@@ -451,6 +451,21 @@ function createSource(api, config) {
     }
   }
 
+  // QuickJS builds without BigInt reject `0x1n` at parse time. The site's
+  // secure module only uses bigint for a cold number-to-string path, so a
+  // parse-time failure can be retried with the `n` suffix dropped. A syntax
+  // error is thrown before the eval runs, so the retry cannot double-execute.
+  function evalSecureModule(code) {
+    try {
+      evalInert(code);
+    } catch (e) {
+      var syntaxError = e instanceof SyntaxError ||
+        /number literal|bigint|expected 'of' or 'in'/i.test(String(e && e.message));
+      if (!syntaxError) throw e;
+      evalInert(String(code).replace(/(^|[^\w$.])((?:0[xX][0-9a-fA-F]+|\d+))n\b/g, "$1$2"));
+    }
+  }
+
   async function initSecure() {
     if (state.secure) return state.secure;
     if (state.init) return state.init;
@@ -477,7 +492,7 @@ function createSource(api, config) {
           });
           if (!js.ok || !js.body) throw new Error("secure module HTTP " + js.status);
           evalInert(secureShim(cfgMatch ? cfgMatch[1] : "", host));
-          evalInert(stripExport(String(js.body)));
+          evalSecureModule(stripExport(String(js.body)));
           var mod = G.__cxSecure;
           if (!mod || typeof mod.r !== "function") throw new Error("secure module export missing");
           mod.r(G.__fakeAxios, function (c) { return c; });

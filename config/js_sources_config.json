@@ -1,8 +1,8 @@
 {
-  "version": "1.69.0",
+  "version": "1.69.1",
   "schema_version": 3,
   "runtime_api_version": "1.0",
-  "manifest_version": "2026.12.11.1",
+  "manifest_version": "2026.12.11.2",
   "generated_at": "2026-09-04T14:30:00Z",
   "last_updated": "2026-12-11T00:00:00Z",
   "sid_policy": "Stable 3-digit numeric source id (101-999). Assigned once, NEVER changed, NEVER reused after removal. Use for favorites/history/settings keys in app & server.",
@@ -3397,7 +3397,7 @@
       "id": "comix",
       "sid": 160,
       "name": "Comix EN",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "enabled": true,
       "status": "beta",
       "base_url": "https://comix.st",
@@ -3414,7 +3414,7 @@
       },
       "script": {
         "url": "sources/comix/source.js",
-        "sha256": "796A3F34E4AF1E13C34A5EC7FBCA474A389E253DD80A3F10930B31C1EE84D07C",
+        "sha256": "1609EAF55BF4C8D089A42CC051D105E270E5FB51DAECB7C85AC64B4958D15CD3",
         "entry": "createSource"
       },
       "capabilities": {
@@ -3436,7 +3436,7 @@
         "adult": false,
         "author": "HunterToon Team",
         "description": "Comix - English manga/manhwa catalogue (comix.st, mirrors comix.li and comix.ws). The source drives the site API directly and signs every request with the token minted by the site own secure-*.js module, so no browser and no Cloudflare challenge are needed. SAFE titles only: every list, search and filter asks the API for content_rating=safe and each item is re-checked before it is returned.",
-        "changangelog": "v1.0.0: new source. Home/search/filters/details/chapters/reader over /api/v1. The secure module is fetched from the live homepage and evaluated in QuickJS with browser shims; binary (x-enc:3) answers are deflate-raw compressed, so the source ships its own inflate plus Blob/DecompressionStream/Response shims. Chapter lists are paged 100 at a time. Reader images must be fetched WITHOUT a Referer (the image CDN answers 403 to any non-empty one), so getImageHeaders returns an empty Referer for page images and the site referer only for covers.",
+        "changangelog": "v1.0.1: fixed empty results on the app's QuickJS build - the site's secure-*.js uses BigInt literals, which that engine cannot parse, so a failed module parse is retried with the numeric n suffix dropped (only for syntax errors; the signing path never uses bigint values). v1.0.0: new source. Home/search/filters/details/chapters/reader over /api/v1. The secure module is fetched from the live homepage and evaluated in QuickJS with browser shims; binary (x-enc:3) answers are deflate-raw compressed, so the source ships its own inflate plus Blob/DecompressionStream/Response shims. Chapter lists are paged 100 at a time. Reader images must be fetched WITHOUT a Referer (the image CDN answers 403 to any non-empty one), so getImageHeaders returns an empty Referer for page images and the site referer only for covers.",
         "ai_translation": false
       },
       "display": {
