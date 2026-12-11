@@ -17,10 +17,11 @@ function createSource(api, config) {
   var state = G.__comixState;
 
   // Safe-only taxonomy: the adult genres (Adult, Ecchi, Hentai, Mature,
-  // Smut) are deliberately absent, so no filter can reach a non-safe tag.
+  // Smut) and the deviant relationship genres (Boys Love, Girls Love) are
+  // deliberately absent, so no filter can reach them.
   var GENRE_ROWS = [
-    ["Action", 6], ["Adventure", 7], ["Boys Love", 8], ["Comedy", 9],
-    ["Crime", 10], ["Drama", 11], ["Fantasy", 12], ["Girls Love", 13],
+    ["Action", 6], ["Adventure", 7], ["Comedy", 9],
+    ["Crime", 10], ["Drama", 11], ["Fantasy", 12],
     ["Harem", 40], ["Historical", 14], ["Horror", 15], ["Isekai", 16],
     ["Magical Girls", 17], ["Mecha", 18], ["Medical", 19],
     ["Mystery", 20], ["Philosophical", 21], ["Psychological", 22],
@@ -30,6 +31,14 @@ function createSource(api, config) {
     ["Award Winning", 93166], ["Doujinshi", 93168], ["Full Color", 93172],
     ["Long Strip", 93170], ["Oneshot", 93169], ["Web Comic", 93171]
   ];
+  // API genre ids excluded from every list/search/filter request: Boys Love
+  // (8) and Girls Love (13). List payloads carry no genres, so this must be
+  // enforced server-side; details are re-checked below as a second line.
+  var EXCLUDED_GENRES = [8, 13];
+  var BLOCKED_GENRE_NAMES = {
+    boyslove: 1, girlslove: 1, yaoi: 1, yuri: 1,
+    shounenai: 1, shoujoai: 1, bara: 1
+  };
   var GENRE_IDS = {};
   var GENRE_NAMES = [];
   for (var gi = 0; gi < GENRE_ROWS.length; gi++) {
@@ -638,6 +647,14 @@ function createSource(api, config) {
     return !!item && item.contentRating === "safe";
   }
 
+  function hasBlockedGenre(names) {
+    for (var i = 0; i < (names || []).length; i++) {
+      var key = String(names[i] == null ? "" : names[i]).toLowerCase().replace(/[^a-z0-9]/g, "");
+      if (BLOCKED_GENRE_NAMES[key]) return true;
+    }
+    return false;
+  }
+
   function mangaItem(item) {
     var poster = item.poster || {};
     return {
@@ -663,7 +680,8 @@ function createSource(api, config) {
       order: { chapter_updated_at: "desc" },
       page: page || 1,
       limit: 28,
-      content_rating: ["safe"]
+      content_rating: ["safe"],
+      genres_ex: EXCLUDED_GENRES
     };
   }
 
@@ -730,7 +748,8 @@ function createSource(api, config) {
         page: (args && args.page) || 1,
         limit: 28,
         keyword: query,
-        content_rating: ["safe"]
+        content_rating: ["safe"],
+        genres_ex: EXCLUDED_GENRES
       }, state.base + "/browse?q=" + encodeURIComponent(query));
     },
 
@@ -766,6 +785,13 @@ function createSource(api, config) {
       if (detail.contentRating && detail.contentRating !== "safe") {
         throw new Error("comix: title is not safe-rated (" + detail.contentRating + ")");
       }
+      var genres = (detail.genres || []).map(function (g) { return clean(g && g.title); }).filter(Boolean);
+      // Second line of defence: the list request already excludes Boys Love
+      // (8) and Girls Love (13) server-side, but a stale link must not open
+      // a deviant title either.
+      if (hasBlockedGenre(genres)) {
+        throw new Error("comix: title has a blocked genre");
+      }
       var chapters = [];
       var hasMore = false;
       try {
@@ -784,7 +810,7 @@ function createSource(api, config) {
         title: clean(detail.title),
         coverUrl: absolute(poster.large || poster.medium || ""),
         description: clean(detail.synopsis),
-        genres: (detail.genres || []).map(function (g) { return clean(g && g.title); }).filter(Boolean),
+        genres: genres,
         chapters: chapters,
         originalUrl: absolute(detail.url || url),
         hasMoreChapters: hasMore,

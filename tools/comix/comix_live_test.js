@@ -44,6 +44,12 @@ function assert(ok, message) {
   console.log("genres:", genres.genres.length, "types:", genres.types.join(","));
   assert(!genres.genres.some((g) => /Mature|Ecchi|Hentai|Smut|Adult/i.test(g)),
     "adult genres are not offered as filters");
+  assert(!genres.genres.some((g) => /Boys Love|Girls Love|Yaoi|Yuri/i.test(g)),
+    "deviant genres are not offered as filters");
+  assert((await src.getFilteredManga({ genre: "Boys Love" })).length === 0,
+    "Boys Love filter resolves to nothing");
+  assert((await src.getFilteredManga({ genre: "Girls Love" })).length === 0,
+    "Girls Love filter resolves to nothing");
 
   const home = await src.getHomepageManga({ page: 1 });
   console.log("home:", home.length, home[0] && home[0].title);
@@ -63,6 +69,8 @@ function assert(ok, message) {
     "| chapters:", details.chapters.length, "| more:", details.hasMoreChapters);
   assert(details.title.length > 0, "details load");
   assert(details.contentRating === "safe", "only safe titles are served");
+  assert(!details.genres.some((g) => /Boys Love|Girls Love|Yaoi|Yuri/i.test(g)),
+    "no deviant genre on a served title");
   assert(details.chapters.length > 0, "chapter list loads");
 
   if (details.hasMoreChapters) {

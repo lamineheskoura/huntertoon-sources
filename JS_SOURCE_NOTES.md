@@ -293,6 +293,15 @@ Downloader rules:
     (`contentRating === "safe"`), the adult genres (Adult, Ecchi, Hentai,
     Mature, Smut) are not in the filter taxonomy, and a detail page whose
     rating is not `safe` is refused instead of returned.
+  - The deviant relationship genres are blocked too, not just the adult ones.
+    `Boys Love` (genre id 8) and `Girls Love` (id 13) are gone from the
+    filter taxonomy, every list/search/filter request asks the API for
+    `genres_ex=[8,13]` (the API honours it: a `genres_in=[8]` browse drops
+    from 28 rows to 0), and a detail page whose genres carry a blocked name
+    (Boys Love, Girls Love, Yaoi, Yuri, Shounen Ai, Shoujo Ai, Bara) is
+    refused. List rows carry no genres, so the server-side exclusion is the
+    only way to keep them out of a grid - the detail check is the second
+    line, for stale links.
   - The API signs every request. The source fetches the live
     `secure-*.js` module from the homepage and evaluates it in QuickJS with
     browser shims; the module installs the request interceptor that mints the
@@ -311,3 +320,11 @@ Downloader rules:
     returns an empty `Referer` for page images and the site referer only for
     the covers on `comix.st/images/`. The empty value must stay in the map -
     dropping the key lets the app merge its site-referer fallback back in.
+  - The app's own fallback has to agree with that. In worker mode (the
+    default) the first sync `getImageHeaders` call cannot be answered - it
+    warms the value in the background and the app answers with its local
+    fallback, which it then keeps for 30 minutes. So the manifest sets
+    `image_referer: ""` (an explicit empty value means "send no Referer";
+    a missing value falls back to the site referer) and the app honours the
+    empty string. Covers accept it too (the poster host answers 200 with an
+    empty Referer), which is why one setting covers both.
