@@ -87,7 +87,9 @@ function assert(ok, message) {
     "per-page aspect ratios load");
 
   const pageHeaders = src.getImageHeaders({ url: content.imageUrls[0] });
-  assert(pageHeaders.Referer === "", "page images are fetched without a Referer");
+  // The CDN trims the Referer: a whitespace-only value is served, any other
+  // non-empty value is 403.
+  assert(pageHeaders.Referer.trim() === "", "page images are fetched without a Referer");
   const coverHeaders = src.getImageHeaders({ url: details.coverUrl });
   assert(coverHeaders.Referer.length > 0, "covers carry the site referer");
 

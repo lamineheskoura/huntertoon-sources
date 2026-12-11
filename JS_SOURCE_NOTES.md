@@ -317,14 +317,10 @@ Downloader rules:
     own inflate plus `Blob`/`DecompressionStream`/`Response` shims.
   - Reader images must be fetched WITHOUT a Referer: the image CDN answers
     403 to any non-empty one (including the site's own). `getImageHeaders`
-    returns an empty `Referer` for page images and the site referer only for
-    the covers on `comix.st/images/`. The empty value must stay in the map -
-    dropping the key lets the app merge its site-referer fallback back in.
-  - The app's own fallback has to agree with that. In worker mode (the
-    default) the first sync `getImageHeaders` call cannot be answered - it
-    warms the value in the background and the app answers with its local
-    fallback, which it then keeps for 30 minutes. So the manifest sets
-    `image_referer: ""` (an explicit empty value means "send no Referer";
-    a missing value falls back to the site referer) and the app honours the
-    empty string. Covers accept it too (the poster host answers 200 with an
-    empty Referer), which is why one setting covers both.
+    returns the site referer only for the covers on `comix.st/images/` and a
+    SINGLE SPACE for the page images: the CDN trims the value and serves the
+    image, while an empty value cannot survive the app's fallback path (an
+    empty manifest `image_referer` falls back to the site URL, which the CDN
+    rejects). The manifest carries the same single space so both paths agree.
+    Verified live on the app's Dart stack: space referer => 200 image/webp,
+    site referer => 403.

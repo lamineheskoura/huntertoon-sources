@@ -871,10 +871,13 @@ function createSource(api, config) {
 
     getImageHeaders(args) {
       var url = String((args && args.url) || "");
-      // The image CDN answers 403 to any non-empty Referer (including the
-      // site's own), so the empty value must be explicit: leaving the key out
-      // makes the app merge its site Referer fallback back in.
-      var referer = url.indexOf(state.base + "/images/") === 0 ? state.base + "/" : "";
+      // The page image CDN answers 403 to ANY non-empty Referer (including the
+      // site's own) and 200 to a Referer it trims to nothing: absent, empty,
+      // or whitespace only. The app's own fallback cannot send an empty value
+      // (an empty manifest image_referer falls back to the site URL), so the
+      // one value that survives every path is a single space - the server
+      // trims it and serves the image.
+      var referer = url.indexOf(state.base + "/images/") === 0 ? state.base + "/" : " ";
       return {
         "User-Agent": userAgent,
         "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
