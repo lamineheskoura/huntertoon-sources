@@ -49,6 +49,23 @@ function isListCall(url) {
 }
 
 (async () => {
+  // offline wire check: a 429 must reach the app, a plain 500 degrades to empty
+  const limited = createSource({
+    http: async () => ({ ok: false, status: 429, headers: { "retry-after": "7" }, body: "" }),
+    now: () => Date.now(),
+  }, {});
+  try {
+    await limited.search({ query: "x", page: 1 });
+    assert(false, "429 is not swallowed into an empty list");
+  } catch (e) {
+    assert(/^rate_limited: .*\(HTTP 429, 7s\)$/.test(e.message), "429 is propagated with its wait");
+  }
+  const broken = createSource({
+    http: async () => ({ ok: false, status: 500, headers: {}, body: "" }),
+    now: () => Date.now(),
+  }, {});
+  assert((await broken.getHomepageManga({ page: 1 })).length === 0, "a plain browse error degrades to empty");
+
   const home = await src.getHomepageManga({ page: 1 });
   console.log("home:", home.length, home.slice(0, 3).map((x) => x.title).join(" | "));
   assert(home.length > 0, "homepage returns manga cards");

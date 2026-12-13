@@ -246,6 +246,14 @@ function createSource(api, config) {
     return "";
   }
 
+  // The app parses these errors: let them through instead of hiding them in
+  // an empty grid (the reader then shows the 429 wait or clears cookies).
+  function browseFailed(e) {
+    var message = String((e && e.message) || e);
+    if (/^(rate_limited:|HTTP 403|waf_block|cloudflare_blocked)/.test(message)) throw e;
+    return [];
+  }
+
   function feedUrl(mangaId, page) {
     var p = Math.max(1, parseInt(page, 10) || 1);
     return (
@@ -323,7 +331,7 @@ function createSource(api, config) {
         var page = (args && args.page) || 1;
         return toItems(await fetchJson(listUrl(page, "latestUploadedChapter")));
       } catch (e) {
-        return [];
+        return browseFailed(e);
       }
     },
 
@@ -334,7 +342,7 @@ function createSource(api, config) {
         var page = (args && args.page) || 1;
         return toItems(await fetchJson(listUrl(page, "", "&title=" + encodeURIComponent(query))));
       } catch (e) {
-        return [];
+        return browseFailed(e);
       }
     },
 
@@ -357,7 +365,7 @@ function createSource(api, config) {
         }
         return toItems(await fetchJson(listUrl(page, "latestUploadedChapter", extra)));
       } catch (e) {
-        return [];
+        return browseFailed(e);
       }
     },
 

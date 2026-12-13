@@ -3583,7 +3583,7 @@
       },
       "script": {
         "url": "sources/mangadex/source.js",
-        "sha256": "E0F601BBC051908AB44B16C095E7BB83C6D7B3EA7FA2F0FC43DD36B8ED2D9F1F",
+        "sha256": "2E295D089B65C0B5C12528BCCAC23F17194EA42EB758EFAEE0CE46DE96AD20C6",
         "entry": "createSource"
       },
       "capabilities": {
