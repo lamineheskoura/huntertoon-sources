@@ -391,3 +391,52 @@ Downloader rules:
     chips of the title card (they appear twice: mobile + desktop markup, so
     they are de-duplicated). The nav menu and the "Popular:" row carry other
     genre links that belong to no comic.
+- `mangadex`
+  - The public REST API (`api.mangadex.org`) is plain HTTPS with no
+    authentication and no Cloudflare challenge, so `requiresCloudflare` is
+    false. It asks every client for an **honest, non-browser User-Agent**:
+    a browser-like UA gets a 302 to a bot challenge from both the API and
+    `uploads.mangadex.org` (the cover host). The source sends its own
+    `HunterToon/1.0 (...)` UA and the manifest headers carry the same one.
+    The reader image hosts (the random MangaDex@Home nodes) accept any UA.
+  - Every browse/search/filter request carries the owner's filters:
+    `contentRating[]=safe`, `availableTranslatedLanguage[]=en`,
+    `hasAvailableChapters=true`; every chapter feed carries
+    `translatedLanguage[]=en`. The source never lists catalog-only works
+    without the English lane.
+  - Excluded server-side from every list/search/filter (and re-checked on
+    details): Boys' Love, Girls' Love, Incest, Loli, Shota
+    (`excludedTags[]` with OR semantics - verified live: total drops and
+    none leak into the first page). The prior tags are the site's own
+    labels; the app's Block Filter keeps the final say.
+  - `hasAvailableChapters=true` counts chapters that MangaDex only links to
+    on an official publisher as available, but those chapters carry
+    `pages: 0` and `externalUrl` set and the at-home server has no images
+    for them. They are listed as `isLocked: true` instead of pretending
+    they are readable; `getChapterPages` returns `[]` (at-home 404).
+  - Do NOT send `includeExternalUrl=1` to `/manga/{id}/feed`: the live API
+    answers `total: 0` (verified on 3.0.8-era data, 2026-12). The default
+    already returns the external rows. `includeFutureUpdates=0` does the
+    same - omit both.
+  - `attributes.title` is usually the original language; the English title
+    is in `title.en` or `altTitles[].en`. The source picks English first,
+    then the first available title/alt title.
+  - Genre taxonomy is `/manga/tag` filtered to `group === "genre"`; the
+    source maps the label the API hands out to its id (never slugifies).
+    Types map the site's original languages: manhwa = `ko`, manga = `ja`,
+    manhua = `zh`/`zh-hk`.
+  - Home and filters are ordered by `order[latestUploadedChapter]=desc`.
+    `order[followedCount]=desc` surfaced official-only titles (Solo Leveling,
+    Frieren, Slime) whose English feed has zero readable pages; the latest
+    order surfaced 10/10 readable titles in a live sample.
+  - Chapter feed is paged 100 at a time (`limit`), ordered
+    `order[chapter]=desc`, and de-duplicated by `volume|chapter` **with
+    internal chapters taking precedence** over an external link for the same
+    number (a single loop would keep whichever appeared first).
+  - Reader pages come from `GET /at-home/server/<chapterId>`:
+    `baseUrl + /data/<hash>/<file>` (or `/data-saver/` when `data` is
+    empty). The node host is random per chapter and must not be cached
+    across chapters. Covers are `uploads.mangadex.org/covers/<id>/<file>`
+    with a `.256.jpg` / `.512.jpg` suffix.
+  - Live test: `tools/mangadex/mangadex_live_test.js` (records every URL and
+    asserts the filters are on all list/feed calls).

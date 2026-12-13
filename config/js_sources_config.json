@@ -1,10 +1,10 @@
 {
-  "version": "1.69.6",
+  "version": "1.69.7",
   "schema_version": 3,
   "runtime_api_version": "1.0",
-  "manifest_version": "2026.12.11.7",
+  "manifest_version": "2026.12.13.1",
   "generated_at": "2026-09-04T14:30:00Z",
-  "last_updated": "2026-12-11T00:00:00Z",
+  "last_updated": "2026-12-13T00:00:00Z",
   "sid_policy": "Stable 3-digit numeric source id (101-999). Assigned once, NEVER changed, NEVER reused after removal. Use for favorites/history/settings keys in app & server.",
   "min_app_version": "1.4.0",
   "repository": {
@@ -3556,6 +3556,64 @@
         "alias": "سيرفر 103",
         "icon": {
           "seed": 162,
+          "icon_name": "auto_stories"
+        },
+        "in_filters": [
+          "مانهوا"
+        ]
+      }
+    },
+    "mangadex": {
+      "id": "mangadex",
+      "sid": 163,
+      "name": "MangaDex",
+      "version": "1.0.0",
+      "enabled": true,
+      "status": "beta",
+      "base_url": "https://mangadex.org",
+      "website_url": "https://mangadex.org",
+      "icon_url": "https://www.google.com/s2/favicons?sz=64&domain=mangadex.org",
+      "requires_cf": false,
+      "image_referer": "https://mangadex.org/",
+      "headers": {
+        "User-Agent": "HunterToon/1.0 (https://github.com/lamineheskoura/huntertoon-sources)",
+        "Accept": "application/json",
+        "Accept-Language": "en-US,en;q=0.9",
+        "Referer": "https://mangadex.org/"
+      },
+      "script": {
+        "url": "sources/mangadex/source.js",
+        "sha256": "E0F601BBC051908AB44B16C095E7BB83C6D7B3EA7FA2F0FC43DD36B8ED2D9F1F",
+        "entry": "createSource"
+      },
+      "capabilities": {
+        "content_types": [
+          "manga",
+          "manhwa",
+          "manhua"
+        ],
+        "supports_search": true,
+        "supports_filters": true,
+        "supports_lazy_chapters": true,
+        "supports_download": true,
+        "requires_cloudflare": false
+      },
+      "compatibility": {
+        "min_app_version": "1.4.0",
+        "runtime_api_version": "1.0"
+      },
+      "metadata": {
+        "language": "en",
+        "adult": false,
+        "author": "HunterToon Team",
+        "description": "MangaDex - English manga, manhwa and manhua catalogue (mangadex.org). The source drives the public MangaDex API and keeps every browse, search and filter request on safe titles only: contentRating[]=safe, English chapters (availableTranslatedLanguage[]=en) and hasAvailableChapters=true. The chapter feed is English only (translatedLanguage[]=en) and the reader pages come from the chapter's at-home server. Boys' Love, Girls' Love, Incest, Loli and Shota are excluded from every request and re-checked on the details. Chapters MangaDex only links to on an official publisher are listed as locked - MangaDex serves no page images for them. MangaDex asks for an honest non-browser User-Agent, so the source sends its own UA to the API and the cover host.",
+        "changelog": "v1.0.0: new source. Catalog, search, the 23 genre filters, the manhwa/manga/manhua type filters, details, the full chapter list (paged 100 at a time, lazy loading through fetchMoreChapters) and the reader pages from the at-home server. Every list/search/filter request carries contentRating[]=safe, availableTranslatedLanguage[]=en, hasAvailableChapters=true and the blocked-tag exclusions; every chapter feed carries translatedLanguage[]=en. The source uses MangaDex's honest non-browser User-Agent, which the API and cover host require (a browser UA gets a bot challenge).",
+        "ai_translation": false
+      },
+      "display": {
+        "alias": "سيرفر 104",
+        "icon": {
+          "seed": 163,
           "icon_name": "auto_stories"
         },
         "in_filters": [
