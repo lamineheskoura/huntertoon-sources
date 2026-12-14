@@ -456,3 +456,54 @@ Downloader rules:
   - Reader pages keep every `img.mgr-page` (the pages live on `imgsrv5.com`);
     the rest of the page is ads/trackers. Verified live: 150 pages,
     `chapter-664/0.jpg` answers `200 image/jpeg`.
+- `wfwf`
+  - Korean manhwa site 늑대닷컴 (`https://wfwf559.com`), served as
+    `text/html; Charset=euc-kr`. It is a direct fetch (no CF challenge
+    observed), `requires_cf: false`.
+  - **EUC-KR is handled inside `source.js`.** The app's http bridge
+    (`_decodeResponseBody`) tries strict UTF-8 on the raw bytes and, when
+    that throws, falls back to `response.body` (latin1 for the unknown
+    `euc-kr` charset). The source therefore carries the 94x94 KS X 1001
+    table (8836 chars) as a string: `decodeEucKr` turns the latin1 byte
+    string back into Korean text (and leaves real Unicode bodies alone),
+    and the same table is reverse-mapped lazily to percent-encode Korean
+    search queries and `t3` genre filters. The site's pages contain no
+    CP949 extension bytes (0x80-0xA0), so the KS X 1001 table is complete.
+  - **Safety model (load-bearing, not just server params):** the site's
+    own `t2=1` (일반) filter is not enough on every page - `/end?t2=1` leaks
+    성인-tagged completed titles and `/sh?t2=1` leaks `/cl` (만화책) comics
+    with 백합 etc. Therefore:
+    - every `/ing`, `/end`, `/sh` request forces `t2=1` and sends
+      `Cookie: btn19off=1` (hides 19-badge cards on unfiltered pages);
+    - `/cm` (만화책), `/cl`, `/zzal`, `/bz` are never requested; cards keep
+      only `/list?toon=<id>` links;
+    - `parseCards` drops any card with `badge-19` or a blocked genre token
+      (성인, BL, 백합, 붕탁, TS, 여장, 게이, 레즈*, 로리, 쇼타, 근친, NTR,
+      스와핑, 하드코어);
+    - `getMangaDetails` re-checks the `a.gtag` genres and the title block's
+      19 badge and throws `Blocked content (...)` instead of loading; only
+      `/list?toon=` detail URLs are accepted (`/cl` is rejected);
+    - `getFilteredManga` only accepts the 14 safe site genres (드라마, 판타지,
+      액션, 로맨스, 일상, 개그, 미스터리, 순정, 스포츠, 스릴러, 무협, 학원,
+      공포, 스토리) and returns `[]` for anything else (e.g. 성인/BL).
+    - Types offered are `مستمر` (`/ing`) and `مكتمل` (`/end`).
+  - Pagination quirk: out-of-range pages are clamped to the last page (or
+    repeat page 1 when there is no pagination). `listTooFar` reads the
+    `pg-btn on` current page and `pagi-wrap` and returns `[]` when the
+    server clamped backwards, so infinite scroll stops instead of repeating.
+  - Detail is `/list?toon=<id>`; genre tags are `a.gtag` (`#판타지`), cover
+    is `.thumb-wrap img`, description `#summary`. The detail page lists
+    **100 episodes per page** (newest first) with `총 N화` in
+    `.list-header-title`; the source reads `s=n&pg=1..ceil(N/100)` so all
+    chapters are returned (사신소년: 357 chapters across 4 pages, newest
+    first). Page cap is 20 (2000 chapters).
+  - Reader is `/view?toon=<id>&num=<n>`; pages are `img[data-src]` inside
+    `#vimg-area` (140 pages for 사신소년 357). The image hosts
+    (`v10on.com`, cover hosts like `i5.bacloud2.com` / `acloud10.com`) answer
+    403 without a site Referer - `getImageHeaders` sends
+    `Referer: https://wfwf559.com/`, verified `200 image/jpeg` for both the
+    page and the cover.
+  - Live test: `tools/wfwf/wfwf_live_test.js` (mock http bridge mimics the
+    latin1 fallback; checks EUC-KR titles/search, full 357-chapter detail,
+    adult/BL detail rejection, filtered `성인` leak from `/end`, request
+    policy `t2=1` + `btn19off=1`).

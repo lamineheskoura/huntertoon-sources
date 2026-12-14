@@ -1,8 +1,8 @@
 {
-  "version": "1.69.8",
+  "version": "1.69.9",
   "schema_version": 3,
   "runtime_api_version": "1.0",
-  "manifest_version": "2026.12.14.1",
+  "manifest_version": "2026.12.14.2",
   "generated_at": "2026-09-04T14:30:00Z",
   "last_updated": "2026-12-14T00:00:00Z",
   "sid_policy": "Stable 3-digit numeric source id (101-999). Assigned once, NEVER changed, NEVER reused after removal. Use for favorites/history/settings keys in app & server.",
@@ -3614,6 +3614,63 @@
         "alias": "سيرفر 104",
         "icon": {
           "seed": 163,
+          "icon_name": "auto_stories"
+        },
+        "in_filters": [
+          "مانهوا"
+        ]
+      }
+    },
+    "wfwf": {
+      "id": "wfwf",
+      "sid": 164,
+      "name": "WolfToon (늑대닷컴)",
+      "version": "1.0.0",
+      "enabled": true,
+      "status": "beta",
+      "base_url": "https://wfwf559.com",
+      "website_url": "https://wfwf559.com",
+      "icon_url": "https://www.google.com/s2/favicons?sz=64&domain=wfwf559.com",
+      "requires_cf": false,
+      "image_referer": "https://wfwf559.com/",
+      "headers": {
+        "User-Agent": "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7",
+        "Referer": "https://wfwf559.com/",
+        "Cookie": "btn19off=1"
+      },
+      "script": {
+        "url": "sources/wfwf/source.js",
+        "sha256": "3959DE3FD8E3F142C9A2115A16F048A8FAAD847CB838CB78E136784F056B50B2",
+        "entry": "createSource"
+      },
+      "capabilities": {
+        "content_types": [
+          "manhwa"
+        ],
+        "supports_search": true,
+        "supports_filters": true,
+        "supports_lazy_chapters": false,
+        "supports_download": true,
+        "requires_cloudflare": false
+      },
+      "compatibility": {
+        "min_app_version": "1.4.0",
+        "runtime_api_version": "1.0"
+      },
+      "metadata": {
+        "language": "ko",
+        "adult": false,
+        "author": "HunterToon Team",
+        "description": "WolfToon / 늑대닷컴 (wfwf559.com) - Korean manhwa source (EUC-KR pages). Ongoing (/ing) and completed (/end) webtoon catalogue, 14 safe genre filters and Korean/English search. Strict safe mode: every browse, search and filter request forces t2=1 (일반) and sends the adult-off cookie; the 만화책 (/cm, /cl), 짤러리 and betting sections are never requested. Cards and details carrying the 19 badge or adult/deviant genre tags (성인, BL, 백합, 붕탁, TS, 여장, ...) are dropped, and an unsafe detail page is refused instead of loaded. The detail page lists the full chapter list across its 100-chapter pages; reader pages come from the vimg-area data-src images, which require the site Referer.",
+        "changelog": "v1.0.0: new source. Built-in EUC-KR decoding/encoding (the app http bridge falls back to a latin1 byte string on non-UTF-8 pages): 94x94 KS X 1001 table for page text and for percent-encoding Korean search queries/genre filters. Catalog (/ing ongoing, /end completed), 14 safe genres, Korean/English search, full chapter list fetched across all newest-first 100-chapter pages, reader images from #vimg-area data-src. Safe mode: all list/search/filter URLs force t2=1 and send Cookie btn19off=1; /list-only cards (drops /cl 만화책), badge-19 cards and blocked genres (성인, BL, 백합, 붕탁, TS, 여장, ...) are filtered client-side; detail pages re-check the genre tags and 19 badge and throw on unsafe titles; out-of-range pages return empty so infinite scroll stops.",
+        "ai_translation": false
+      },
+      "display": {
+        "alias": "سيرفر 105",
+        "icon": {
+          "seed": 164,
           "icon_name": "auto_stories"
         },
         "in_filters": [
