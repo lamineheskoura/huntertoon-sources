@@ -1,10 +1,10 @@
 {
-  "version": "1.69.7",
+  "version": "1.69.8",
   "schema_version": 3,
   "runtime_api_version": "1.0",
-  "manifest_version": "2026.12.13.1",
+  "manifest_version": "2026.12.14.1",
   "generated_at": "2026-09-04T14:30:00Z",
-  "last_updated": "2026-12-13T00:00:00Z",
+  "last_updated": "2026-12-14T00:00:00Z",
   "sid_policy": "Stable 3-digit numeric source id (101-999). Assigned once, NEVER changed, NEVER reused after removal. Use for favorites/history/settings keys in app & server.",
   "min_app_version": "1.4.0",
   "repository": {
@@ -1527,7 +1527,7 @@
       "id": "mgeko",
       "sid": 121,
       "name": "MGeko",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "enabled": true,
       "status": "beta",
       "base_url": "https://www.mgeko.cc",
@@ -1544,7 +1544,7 @@
       },
       "script": {
         "url": "sources/mgeko/source.js",
-        "sha256": "ae8bdc3225334a19c29f3ce19efc231a69896385bec7643e346e6d00f796044f",
+        "sha256": "0705AB9300A3A8C96FEAD64F658D5E649599AEB65F12CDB189EDCAAF34DC6CB7",
         "entry": "createSource"
       },
       "capabilities": {
@@ -1565,8 +1565,8 @@
         "language": "en",
         "adult": false,
         "author": "HunterToon Team",
-        "description": "MGeko English manga/manhwa source (Django). Listing, search and filters use the /browse-comics/data/ JSON API (results_html + pagination_html); genre filter is include_genres={genre} (genre_included is ignored by /data/), types are manga/manhwa/manhua/webtoon; detail at /manga/{slug}; reader at /reader/en/{slug}-chapter-{n}/ with pages on imgsrv5.com.",
-        "changelog": "v1.1.0: Fix genre filter (the source sent genre_included, which the /data/ endpoint ignores - it now sends include_genres, the parameter the site's own filter form uses), fix types (replaced comic/one-shot with the site's real manga/manhwa/manhua/webtoon), fix reader images (the reader page carries ad/tracker pixels - now only mgr-page images from imgsrv5.com are returned, ads dropped), and mark the source as Cloudflare-protected.",
+        "description": "MGeko English manga/manhwa source (Django). Listing, search and filters use the /browse-comics/data/ JSON API (results_html + pagination_html); genre filter is include_genres={genre} (genre_included is ignored by /data/), types are manga/manhwa/manhua/webtoon; detail at /manga/{slug}; the full chapter list comes from /manga/{slug}/all-chapters/ (the detail page only shows the latest 50); reader at /reader/en/{slug}-chapter-{n}/ with pages on imgsrv5.com.",
+        "changelog": "v1.1.1: Read the chapter list from the site's own 'show all chapters' page (/manga/<slug>/all-chapters/). The detail page only renders the latest 50 chapters, so long series stopped at 50; age-of-terror now lists all 674. The list is parsed in one pass over the chapter-list block, and the detail page's 50 chapters remain only as a fallback. v1.1.0: Fix genre filter (the source sent genre_included, which the /data/ endpoint ignores - it now sends include_genres, the parameter the site's own filter form uses), fix types (replaced comic/one-shot with the site's real manga/manhwa/manhua/webtoon), fix reader images (the reader page carries ad/tracker pixels - now only mgr-page images from imgsrv5.com are returned, ads dropped), and mark the source as Cloudflare-protected.",
         "ai_translation": false
       },
       "display": {

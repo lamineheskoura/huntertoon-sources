@@ -440,3 +440,19 @@ Downloader rules:
     with a `.256.jpg` / `.512.jpg` suffix.
   - Live test: `tools/mangadex/mangadex_live_test.js` (records every URL and
     asserts the filters are on all list/feed calls).
+- `mgeko`
+  - The catalog/search/filters are the site's `/browse-comics/data/` JSON
+    (`results_html`), but the **detail page lists only the latest 50
+    chapters** (`ul.chapter-list`). The site's own "show all chapters" page,
+    `/manga/<slug>/all-chapters/`, renders the same markup with the complete
+    list (674 for `age-of-terror`, all in one page, no pagination). The
+    source fetches that page for the chapter list and keeps the detail page's
+    50-chapter list only as a fallback.
+  - `data-chapterno` on the chapter rows is always `1` (unusable); the
+    chapter number is read from the reader slug
+    (`/reader/en/<slug>-chapter-<n>/`).
+  - The chapter list is parsed with one regex over the `chapter-list` block:
+    the 674-item page would otherwise pay one CSS-bridge query per item.
+  - Reader pages keep every `img.mgr-page` (the pages live on `imgsrv5.com`);
+    the rest of the page is ads/trackers. Verified live: 150 pages,
+    `chapter-664/0.jpg` answers `200 image/jpeg`.

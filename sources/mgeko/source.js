@@ -114,6 +114,15 @@ function createSource(api, config) {
     return await apiCards(resultsHtml);
   }
 
+  // The detail page lists only the latest 50 chapters; the site's own "show
+  // all chapters" page carries the complete list in the same markup.
+  function allChaptersUrl(url) {
+    var value = String(url || "").replace(/\/+$/, "");
+    if (!value) return "";
+    if (/\/all-chapters$/i.test(value)) return value + "/";
+    return value + "/all-chapters/";
+  }
+
   function extractChapterNumber(url, text) {
     var combined = String(url || "") + " " + String(text || "");
     var m = combined.match(/(?:chapter|ch|episode)[-\s_:.]*(\d+(?:\.\d+)?)/i);
@@ -125,32 +134,32 @@ function createSource(api, config) {
     return "0";
   }
 
-  async function extractChapters(html) {
-    var items = await api.cssAll(html, "ul.chapter-list li, ul li a[href*='/reader/en/']");
+  // Both the detail page and /manga/<slug>/all-chapters/ render the same
+  // <ul class="chapter-list"> markup; the reader links inside it are the
+  // chapters. Parsing with one regex keeps the 674-chapter page cheap (one
+  // pass instead of a CSS query per item). Reader links outside the list
+  // (sidebar, navigation) are ignored.
+  function extractChapters(html) {
+    var text = String(html || "");
+    var list = text.match(/<ul[^>]*class="[^"]*\bchapter-list\b[^"]*"[^>]*>([\s\S]*?)<\/ul>/i);
+    var block = list ? list[1] : "";
     var chapters = [];
     var seen = {};
-    for (var i = 0; i < items.length; i++) {
-      var item = items[i] || {};
-      var itemHtml = item.html || "";
-      var itemAttrs = item.attrs || {};
-      var href = itemAttrs["href"] || (await api.cssAttr(itemHtml, "a", "href") || "");
-      if (!href) {
-        var linkFromChild = await api.cssAttr(itemHtml, "a", "href");
-        href = linkFromChild || "";
-      }
-      var chapterUrl = makeAbsolute(href);
+    var re = /<a[^>]*\shref="([^"]*\/reader\/en\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
+    var m;
+    while ((m = re.exec(block))) {
+      var chapterUrl = makeAbsolute(m[1]);
       if (!chapterUrl || seen[chapterUrl]) continue;
       seen[chapterUrl] = true;
-      var linkText = await api.cssText(itemHtml, "a") || chapterUrl;
-      var chNum = extractChapterNumber(chapterUrl, linkText);
-      var date = await api.cssText(itemHtml, ".chapter-date, .date, time") || "";
+      var inner = m[2] || "";
+      var time = inner.match(/<time[^>]*datetime="([^"]+)"/i) || inner.match(/<time[^>]*>([\s\S]*?)<\/time>/i);
       chapters.push({
-        number: chNum,
+        number: extractChapterNumber(chapterUrl, ""),
         title: "",
         url: chapterUrl,
         views: 0,
         isLocked: false,
-        date: cleanTitle(date)
+        date: cleanTitle(time ? time[1] : "")
       });
     }
     chapters.sort(function(a, b) {
@@ -223,7 +232,14 @@ function createSource(api, config) {
       description = cleanTitle(description);
       var genres = await api.cssList(html, "a[href*='/browse-comics/?genre_included=']") || [];
       genres = genres.map(cleanTitle).filter(Boolean);
-      var chapters = await extractChapters(html);
+      var chapters = [];
+      try {
+        var allHtml = await fetchHtml(allChaptersUrl(url), { "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8" });
+        chapters = extractChapters(allHtml);
+      } catch (e) {
+        chapters = [];
+      }
+      if (!chapters.length) chapters = extractChapters(html);
       return {
         title: cleanTitle(title) || "Unknown",
         coverUrl: cover || "",
