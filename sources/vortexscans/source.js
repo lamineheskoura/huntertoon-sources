@@ -61,6 +61,21 @@ function createSource(api, config) {
     return parts.length ? "?" + parts.join("&") : "";
   }
 
+  // A throttled or blocked origin must reach the app (it shows the wait and
+  // the honest error) instead of being flattened into an empty grid; a broken
+  // payload must not look like "this source has nothing".
+  function shouldPropagate(e) {
+    var message = String((e && e.message) || e || "");
+    return (
+      message.indexOf("HTTP 403") !== -1 ||
+      message.indexOf("HTTP 429") !== -1 ||
+      message.indexOf("rate_limited") !== -1 ||
+      message.indexOf("waf_block") !== -1 ||
+      message.indexOf("cloudflare_blocked") !== -1 ||
+      message.indexOf("Unexpected ") !== -1
+    );
+  }
+
   async function getJson(url) {
     var res;
     if (api.http) {
@@ -90,7 +105,8 @@ function createSource(api, config) {
       query.orderDirection = "desc";
     }
     var data = await getJson(apiBase + "/api/query" + buildQuery(query));
-    var posts = Array.isArray(data.posts) ? data.posts : [];
+    if (!data || !Array.isArray(data.posts)) throw new Error("Unexpected /api/query payload");
+    var posts = data.posts;
     return posts.filter(function (post) {
       var type = String((post && post.seriesType) || "").toUpperCase();
       return type === "MANHWA" || type === "MANGA";
@@ -113,16 +129,16 @@ function createSource(api, config) {
   async function loadGenres() {
     if (genreCache) return genreCache;
     var list = await getJson(apiBase + "/api/genres");
+    if (!Array.isArray(list)) throw new Error("Unexpected /api/genres payload");
     var out = [];
-    if (Array.isArray(list)) {
-      for (var i = 0; i < list.length; i++) {
-        var genre = list[i] || {};
-        var id = parseInt(genre.id, 10);
-        var name = String(genre.name || "").trim();
-        if (!id || !name || id > MAX_GENRE_ID) continue;
-        out.push({ id: id, name: name });
-      }
+    for (var i = 0; i < list.length; i++) {
+      var genre = list[i] || {};
+      var id = parseInt(genre.id, 10);
+      var name = String(genre.name || "").trim();
+      if (!id || !name || id > MAX_GENRE_ID) continue;
+      out.push({ id: id, name: name });
     }
+    if (!out.length) throw new Error("Unexpected /api/genres payload (no genres)");
     genreCache = out;
     return genreCache;
   }
@@ -161,7 +177,8 @@ function createSource(api, config) {
     var data = await getJson(
       apiBase + "/api/chapter" + buildQuery({ mangaslug: match[1], chapterslug: match[2] })
     );
-    return data && data.chapter;
+    if (!data || !data.chapter) throw new Error("Unexpected /api/chapter payload for " + url);
+    return data.chapter;
   }
 
   return {
@@ -172,6 +189,7 @@ function createSource(api, config) {
         var posts = await queryPosts({ page: (args && args.page) || 1, perPage: 20 });
         return posts.map(toManga).filter(function (item) { return !!item; });
       } catch (e) {
+        if (shouldPropagate(e)) throw e;
         return [];
       }
     },
@@ -187,6 +205,7 @@ function createSource(api, config) {
         });
         return posts.map(toManga).filter(function (item) { return !!item; });
       } catch (e) {
+        if (shouldPropagate(e)) throw e;
         return [];
       }
     },
@@ -209,6 +228,7 @@ function createSource(api, config) {
         var posts = await queryPosts(params);
         return posts.map(toManga).filter(function (item) { return !!item; });
       } catch (e) {
+        if (shouldPropagate(e)) throw e;
         return [];
       }
     },
@@ -223,9 +243,10 @@ function createSource(api, config) {
       if (!post) throw new Error("Series not found: " + slug);
 
       var chapterData = await getJson(apiBase + "/api/chapters?postId=" + encodeURIComponent(post.id));
-      var list = (chapterData && chapterData.post && Array.isArray(chapterData.post.chapters))
-        ? chapterData.post.chapters
-        : [];
+      if (!chapterData || !chapterData.post || !Array.isArray(chapterData.post.chapters)) {
+        throw new Error("Unexpected /api/chapters payload for " + slug);
+      }
+      var list = chapterData.post.chapters;
       var chapters = list.map(function (chapter) {
         var number = String(
           chapter.number !== undefined && chapter.number !== null ? chapter.number : chapterNumber(chapter.slug)
@@ -267,8 +288,10 @@ function createSource(api, config) {
 
     async getChapterPages(args) {
       var chapter = await fetchChapter((args && args.url) || "");
-      if (!chapter || chapter.isLocked === true) return [];
-      var images = Array.isArray(chapter.images) ? chapter.images.slice() : [];
+      if (chapter.isLocked === true) return [];
+      var images = chapter.images;
+      if (!Array.isArray(images)) throw new Error("Unexpected /api/chapter payload (no images)");
+      images = images.slice();
       images.sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
       return images
         .map(function (image) { return String((image && image.url) || ""); })
@@ -285,15 +308,11 @@ function createSource(api, config) {
     },
 
     async getGenresAndTypes() {
-      try {
-        var genres = await loadGenres();
-        return {
-          genres: genres.map(function (genre) { return genre.name; }),
-          types: STATUSES.slice()
-        };
-      } catch (e) {
-        return { genres: [], types: STATUSES.slice() };
-      }
+      var genres = await loadGenres();
+      return {
+        genres: genres.map(function (genre) { return genre.name; }),
+        types: STATUSES.slice()
+      };
     },
 
     getImageHeaders() {

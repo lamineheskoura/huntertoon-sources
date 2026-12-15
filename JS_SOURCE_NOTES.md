@@ -542,8 +542,18 @@ Downloader rules:
   - Images live on `storage.vortexscans.org` and answer 200 **without** a
     Referer (verified with and without); `getImageHeaders` still sends the
     site UA + Referer.
+  - **Fail closed** (house pattern, see `goodtoon010` / `mangadex`): the
+    list/search/filter calls re-throw `HTTP 403` / `HTTP 429` /
+    `rate_limited` / `waf_block` / `cloudflare_blocked` so the app shows the
+    wait instead of an empty grid, and a broken payload (`posts`,
+    `post.chapters`, `chapter`, `chapter.images` missing) is reported as
+    `Unexpected ...` instead of being flattened into "this source has
+    nothing". A failed `/api/genres` is NOT cached as a taxonomy with empty
+    genres (the app caches a taxonomy as soon as one of the two lists is
+    non-empty), so it throws instead.
   - Live test: `tools/vortexscans/vortexscans_live_test.js` (runs the real
     source.js against the live API: home + pagination, search, the 54 genres
     and the status filters, the full 201-chapter detail of Solo Leveling,
-    reader pages + image download, the locked chapter, and the request
-    policy - every request goes to api.vortexscans.org).
+    reader pages + image download, the locked chapter, the request policy -
+    every request goes to api.vortexscans.org - and the fail-closed paths:
+    a 429 and a malformed payload must throw, not return an empty list).

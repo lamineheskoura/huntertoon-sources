@@ -1,8 +1,8 @@
 {
-  "version": "1.70.0",
+  "version": "1.70.1",
   "schema_version": 3,
   "runtime_api_version": "1.0",
-  "manifest_version": "2026.12.15.1",
+  "manifest_version": "2026.12.15.2",
   "generated_at": "2026-09-04T14:30:00Z",
   "last_updated": "2026-12-15T00:00:00Z",
   "sid_policy": "Stable 3-digit numeric source id (101-999). Assigned once, NEVER changed, NEVER reused after removal. Use for favorites/history/settings keys in app & server.",
@@ -3682,7 +3682,7 @@
       "id": "vortexscans",
       "sid": 165,
       "name": "Vortex Scans",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "enabled": true,
       "status": "beta",
       "base_url": "https://vortexscans.org",
@@ -3700,7 +3700,7 @@
       },
       "script": {
         "url": "sources/vortexscans/source.js",
-        "sha256": "53AF4B1A2E4C493FE28A7874F122853B68AD537FD373E52DDDAD960E3D35D4AC",
+        "sha256": "150C6669A134FFA56531D8522BE5B6947A5680F7BC2F8B3537BE4E0511D99EA4",
         "entry": "createSource"
       },
       "capabilities": {
@@ -3722,7 +3722,7 @@
         "adult": false,
         "author": "HunterToon Team",
         "description": "Vortex Scans (vortexscans.org) - English manhwa source served by the public api.vortexscans.org API: latest-updated catalogue, search, 54 site genres and ONGOING/COMPLETED/HIATUS status filters, the full chapter list of every series in one call and the reader pages from the storage host. Comic series only (MANHWA/MANGA); paid chapters are listed as locked and expose no pages.",
-        "changelog": "v1.0.0: new source. Public API (no Cloudflare, no login): /api/query for home/search/filters (seriesType=MANHWA,MANGA, genreIds, seriesStatus), /api/post for the series sheet, /api/chapters for the complete chapter list (201 for Solo Leveling, 641 for Tower of God) and /api/chapter for the reader images.",
+        "changelog": "v1.0.1: fail closed - HTTP 403/429 and broken API payloads now propagate to the app instead of being shown as an empty catalogue, and a failed genres request is no longer cached as a partial taxonomy. v1.0.0: new source. Public API (no Cloudflare, no login): /api/query for home/search/filters (seriesType=MANHWA,MANGA, genreIds, seriesStatus), /api/post for the series sheet, /api/chapters for the complete chapter list (201 for Solo Leveling, 641 for Tower of God) and /api/chapter for the reader images.",
         "ai_translation": false
       },
       "display": {

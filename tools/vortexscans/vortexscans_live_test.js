@@ -165,6 +165,32 @@ function assert(ok, message) {
   assert(calls.every((c) => !/[?&]searchTerm=/.test(c.url) || c.url.indexOf("/api/query") > 0), "search hits the query endpoint");
   assert(calls.some((c) => c.url.indexOf("/api/query") > 0 && /seriesType=MANHWA%2CMANGA/.test(c.url)), "lists ask the API for comic series only");
 
+  // --- fail closed: a broken origin must not look like an empty source ---
+  const brokenApi = {
+    http: async (url) => ({ ok: false, status: 429, statusText: "Too Many Requests", headers: {}, body: "" }),
+  };
+  const broken = createSource(brokenApi, { base_url: "https://vortexscans.org" });
+  for (const [label, call] of [
+    ["homepage", () => broken.getHomepageManga({ page: 1 })],
+    ["search", () => broken.search({ query: "solo", page: 1 })],
+    ["filtered", () => broken.getFilteredManga({ type: "COMPLETED", page: 1 })],
+  ]) {
+    let thrown = false;
+    try { await call(); } catch (e) { thrown = /HTTP 429/.test(e.message); }
+    assert(thrown, label + " propagates HTTP 429 instead of returning an empty list");
+  }
+  let taxonomyFailed = false;
+  try { await broken.getGenresAndTypes(); } catch (e) { taxonomyFailed = /HTTP 429/.test(e.message); }
+  assert(taxonomyFailed, "a failed genres request is not cached as a partial taxonomy");
+
+  const malformedApi = {
+    http: async () => ({ ok: true, status: 200, statusText: "OK", headers: {}, body: "{}" }),
+  };
+  const malformed = createSource(malformedApi, { base_url: "https://vortexscans.org" });
+  let schemaFailed = false;
+  try { await malformed.getHomepageManga({ page: 1 }); } catch (e) { schemaFailed = /Unexpected/.test(e.message); }
+  assert(schemaFailed, "a malformed API payload is reported, not shown as an empty catalogue");
+
   console.log(process.exitCode ? "\nRESULT: FAIL" : "\nRESULT: PASS");
 })().catch((e) => {
   console.error("THROW:", e.stack || e.message);
