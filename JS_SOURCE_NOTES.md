@@ -507,3 +507,43 @@ Downloader rules:
     latin1 fallback; checks EUC-KR titles/search, full 357-chapter detail,
     adult/BL detail rejection, filtered `성인` leak from `/end`, request
     policy `t2=1` + `btn19off=1`).
+- `vortexscans`
+  - Vortex Scans (`https://vortexscans.org`) is an English manhwa scanlation
+    site. The **website HTML sits behind a vShield redirect loop** (307 to
+    the same URL with the `_1__vShield_v` cookie), but the **public API
+    `https://api.vortexscans.org` is plain HTTPS - no Cloudflare, no login,
+    no challenge**, so the source never requests an HTML page.
+  - Endpoints used (verified live 2026-12-15):
+    - `/api/query` - home / search / filters. Params: `page`, `perPage`
+      (the API caps it at 100), `searchTerm`, `seriesType` (comma list),
+      `genreIds`, `seriesStatus`, `orderBy` + `orderDirection`.
+      `searchTerm` ignores single-letter queries (they return the whole
+      catalogue), so a search page is only as long as the real hit count.
+    - `/api/post?postSlug=<slug>` - the series sheet (title, description
+      HTML, genres, cover). A slug may contain `'` and `:`; percent-encode
+      it when it goes into a query string.
+    - `/api/chapters?postId=<id>` - the **complete** chapter list in ONE
+      response (Solo Leveling 201/201, Tower of God 641/641), newest first,
+      with `isLocked` / `isAccessible` / `price` / `unlockAt` on every row.
+    - `/api/chapter?mangaslug=<slug>&chapterslug=<chapter-slug>` - the
+      reader images (`chapter.images[]`, ordered by `order`).
+    - `/api/genres` - the genre table (id + name).
+  - The site sells its newest chapters (100 coins); a locked chapter carries
+    no images, so the source lists it with `isLocked: true` and returns NO
+    pages instead of faking an empty reader.
+  - Genre filter: the site's own dropdown exposes the **first 54 genres**
+    (ids 1..54, `Action` .. `Necromancer`) and hides the rest, so the source
+    offers exactly that list and maps a genre name to its id through the
+    cached `/api/genres` table. The status filters map to `seriesStatus`
+    (`ONGOING`, `COMPLETED`, `HIATUS`).
+  - This is a **comic** source: every list/search/filter request asks for
+    `seriesType=MANHWA,MANGA` and the rows are re-checked client side, so a
+    novel never leaks into the manhwa grid.
+  - Images live on `storage.vortexscans.org` and answer 200 **without** a
+    Referer (verified with and without); `getImageHeaders` still sends the
+    site UA + Referer.
+  - Live test: `tools/vortexscans/vortexscans_live_test.js` (runs the real
+    source.js against the live API: home + pagination, search, the 54 genres
+    and the status filters, the full 201-chapter detail of Solo Leveling,
+    reader pages + image download, the locked chapter, and the request
+    policy - every request goes to api.vortexscans.org).

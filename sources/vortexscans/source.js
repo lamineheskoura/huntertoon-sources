@@ -1,0 +1,313 @@
+function createSource(api, config) {
+  var baseUrl = ((config && config.base_url) || "https://vortexscans.org").replace(/\/+$/, "");
+  var apiBase = ((config && config.api_url) || "https://api.vortexscans.org").replace(/\/+$/, "");
+  var configHeaders = (config && config.headers) || {};
+  var userAgent =
+    configHeaders["User-Agent"] ||
+    "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36";
+
+  // The site serves comics (manhwa/manga) and novels; this source is a comic
+  // (manhwa) source, so every list/search/filter request asks the API for
+  // comic series only.
+  var COMIC_TYPES = "MANHWA,MANGA";
+  var STATUSES = ["ONGOING", "COMPLETED", "HIATUS"];
+  // The site's own genre dropdown shows the first 54 genres (ids 1..54) and
+  // hides the rest, so the source exposes exactly that list.
+  var MAX_GENRE_ID = 54;
+  var genreCache = null;
+
+  var headers = {
+    "User-Agent": userAgent,
+    "Accept": "application/json, text/plain, */*",
+    "Accept-Language": "en-US,en;q=0.9",
+    "Referer": baseUrl + "/",
+    "Origin": baseUrl
+  };
+
+  var AMP = String.fromCharCode(38);
+  var ENTITIES = {
+    amp: AMP,
+    quot: String.fromCharCode(34),
+    lt: String.fromCharCode(60),
+    gt: String.fromCharCode(62),
+    apos: String.fromCharCode(39),
+    nbsp: " "
+  };
+
+  function decodeEntities(text) {
+    return String(text || "")
+      .replace(/&#x([0-9a-f]+);/gi, function (match, hex) {
+        var code = parseInt(hex, 16);
+        return isFinite(code) ? String.fromCharCode(code) : match;
+      })
+      .replace(/&#([0-9]+);/g, function (match, dec) {
+        var code = parseInt(dec, 10);
+        return isFinite(code) ? String.fromCharCode(code) : match;
+      })
+      .replace(new RegExp(AMP + "(amp|quot|lt|gt|apos|nbsp);", "g"), function (match, name) {
+        return ENTITIES[name] || match;
+      });
+  }
+
+  function buildQuery(params) {
+    var parts = [];
+    for (var key in params) {
+      if (!params.hasOwnProperty(key)) continue;
+      var value = params[key];
+      if (value !== null && value !== undefined && value !== "") {
+        parts.push(encodeURIComponent(key) + "=" + encodeURIComponent(String(value)));
+      }
+    }
+    return parts.length ? "?" + parts.join("&") : "";
+  }
+
+  async function getJson(url) {
+    var res;
+    if (api.http) {
+      res = await api.http(url, { method: "GET", headers: headers });
+    } else {
+      var text = await api.fetchText(url, headers);
+      res = { ok: !!text, status: text ? 200 : 0, body: text };
+    }
+    if (!res || !res.ok) {
+      throw new Error("HTTP " + (res ? res.status : 0) + " for " + url);
+    }
+    return JSON.parse(res.body || "{}");
+  }
+
+  async function queryPosts(params) {
+    params = params || {};
+    var query = {
+      page: params.page || 1,
+      perPage: params.perPage || 20,
+      seriesType: COMIC_TYPES
+    };
+    if (params.searchTerm) query.searchTerm = params.searchTerm;
+    if (params.genreIds) query.genreIds = params.genreIds;
+    if (params.seriesStatus) query.seriesStatus = params.seriesStatus;
+    if (!params.searchTerm) {
+      query.orderBy = "lastChapterAddedAt";
+      query.orderDirection = "desc";
+    }
+    var data = await getJson(apiBase + "/api/query" + buildQuery(query));
+    var posts = Array.isArray(data.posts) ? data.posts : [];
+    return posts.filter(function (post) {
+      var type = String((post && post.seriesType) || "").toUpperCase();
+      return type === "MANHWA" || type === "MANGA";
+    });
+  }
+
+  function toManga(post) {
+    if (!post) return null;
+    var slug = String(post.slug || "");
+    var title = String(post.postTitle || post.title || "");
+    if (!slug || !title) return null;
+    return {
+      title: title,
+      coverUrl: String(post.featuredImage || ""),
+      detailUrl: baseUrl + "/series/" + slug,
+      contentType: "manga"
+    };
+  }
+
+  async function loadGenres() {
+    if (genreCache) return genreCache;
+    var list = await getJson(apiBase + "/api/genres");
+    var out = [];
+    if (Array.isArray(list)) {
+      for (var i = 0; i < list.length; i++) {
+        var genre = list[i] || {};
+        var id = parseInt(genre.id, 10);
+        var name = String(genre.name || "").trim();
+        if (!id || !name || id > MAX_GENRE_ID) continue;
+        out.push({ id: id, name: name });
+      }
+    }
+    genreCache = out;
+    return genreCache;
+  }
+
+  function genreIdFor(name) {
+    var wanted = String(name || "").trim().toLowerCase();
+    if (!wanted) return "";
+    var list = genreCache || [];
+    for (var i = 0; i < list.length; i++) {
+      if (String(list[i].name).trim().toLowerCase() === wanted) return String(list[i].id);
+    }
+    return "";
+  }
+
+  function extractSeriesSlug(url) {
+    var match = String(url || "").match(/\/series\/([^/?#]+)/);
+    return match ? match[1] : "";
+  }
+
+  function stripHtml(text) {
+    var raw = String(text || "")
+      .replace(/<br\s*\/?>/gi, " ")
+      .replace(/<\/p>/gi, " ")
+      .replace(/<[^>]*>/g, " ");
+    return decodeEntities(raw).replace(/\s+/g, " ").trim();
+  }
+
+  function chapterNumber(value) {
+    var match = String(value || "").match(/chapter-(\d+(?:\.\d+)?)/i);
+    return match ? match[1] : "0";
+  }
+
+  async function fetchChapter(url) {
+    var match = String(url || "").match(/\/series\/([^/?#]+)\/([^/?#]+)/);
+    if (!match) throw new Error("Unsupported chapter url: " + url);
+    var data = await getJson(
+      apiBase + "/api/chapter" + buildQuery({ mangaslug: match[1], chapterslug: match[2] })
+    );
+    return data && data.chapter;
+  }
+
+  return {
+    requiresCloudflare: false,
+
+    async getHomepageManga(args) {
+      try {
+        var posts = await queryPosts({ page: (args && args.page) || 1, perPage: 20 });
+        return posts.map(toManga).filter(function (item) { return !!item; });
+      } catch (e) {
+        return [];
+      }
+    },
+
+    async search(args) {
+      try {
+        var query = String((args && args.query) || "").trim();
+        if (!query) return [];
+        var posts = await queryPosts({
+          searchTerm: query,
+          page: (args && args.page) || 1,
+          perPage: 20
+        });
+        return posts.map(toManga).filter(function (item) { return !!item; });
+      } catch (e) {
+        return [];
+      }
+    },
+
+    async getFilteredManga(args) {
+      try {
+        var params = { page: (args && args.page) || 1, perPage: 20 };
+        var type = String((args && args.type) || "").trim().toUpperCase();
+        if (type) {
+          if (STATUSES.indexOf(type) === -1) return [];
+          params.seriesStatus = type;
+        }
+        var genre = String((args && args.genre) || "").trim();
+        if (genre) {
+          await loadGenres();
+          var id = genreIdFor(genre);
+          if (!id) return [];
+          params.genreIds = id;
+        }
+        var posts = await queryPosts(params);
+        return posts.map(toManga).filter(function (item) { return !!item; });
+      } catch (e) {
+        return [];
+      }
+    },
+
+    async getMangaDetails(args) {
+      var url = String((args && args.url) || "");
+      var slug = extractSeriesSlug(url);
+      if (!slug) throw new Error("Unsupported series url: " + url);
+
+      var data = await getJson(apiBase + "/api/post?postSlug=" + encodeURIComponent(slug));
+      var post = data && data.post;
+      if (!post) throw new Error("Series not found: " + slug);
+
+      var chapterData = await getJson(apiBase + "/api/chapters?postId=" + encodeURIComponent(post.id));
+      var list = (chapterData && chapterData.post && Array.isArray(chapterData.post.chapters))
+        ? chapterData.post.chapters
+        : [];
+      var chapters = list.map(function (chapter) {
+        var number = String(
+          chapter.number !== undefined && chapter.number !== null ? chapter.number : chapterNumber(chapter.slug)
+        );
+        return {
+          number: number,
+          title: String(chapter.title || "") || ("Chapter " + number),
+          views: 0,
+          url: baseUrl + "/series/" + slug + "/" + String(chapter.slug || ("chapter-" + number)),
+          isLocked:
+            chapter.isLocked === true ||
+            chapter.isAccessible === false ||
+            chapter.isPermanentlyLocked === true,
+          date: String(chapter.createdAt || "")
+        };
+      });
+
+      var genres = [];
+      if (Array.isArray(post.genres)) {
+        genres = post.genres
+          .map(function (genre) { return String((genre && (genre.name || genre.title)) || "").trim(); })
+          .filter(function (genre) { return !!genre; });
+      }
+
+      return {
+        title: String(post.postTitle || post.title || "").trim(),
+        coverUrl: String(post.featuredImage || ""),
+        description: stripHtml(post.postContent || post.content || ""),
+        genres: genres,
+        chapters: chapters,
+        originalUrl: url,
+        hasMoreChapters: false,
+        lastFetchedPage: 1,
+        contentType: "manga",
+        status: String(post.seriesStatus || ""),
+        year: String(post.releaseYear || post.releaseDate || "")
+      };
+    },
+
+    async getChapterPages(args) {
+      var chapter = await fetchChapter((args && args.url) || "");
+      if (!chapter || chapter.isLocked === true) return [];
+      var images = Array.isArray(chapter.images) ? chapter.images.slice() : [];
+      images.sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
+      return images
+        .map(function (image) { return String((image && image.url) || ""); })
+        .filter(function (url) { return !!url; });
+    },
+
+    async getChapterContent(args) {
+      var pages = await this.getChapterPages(args);
+      return { kind: "image", imageUrls: pages };
+    },
+
+    async fetchMoreChapters() {
+      return null;
+    },
+
+    async getGenresAndTypes() {
+      try {
+        var genres = await loadGenres();
+        return {
+          genres: genres.map(function (genre) { return genre.name; }),
+          types: STATUSES.slice()
+        };
+      } catch (e) {
+        return { genres: [], types: STATUSES.slice() };
+      }
+    },
+
+    getImageHeaders() {
+      return {
+        "User-Agent": userAgent,
+        "Referer": baseUrl + "/",
+        "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8"
+      };
+    },
+
+    sanitizeCoverUrl(args) {
+      return String((args && args.url) || "");
+    }
+  };
+}
+
+if (typeof module !== "undefined") module.exports = { createSource: createSource };
