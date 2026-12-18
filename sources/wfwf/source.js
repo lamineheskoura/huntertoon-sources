@@ -6,6 +6,12 @@ function createSource(api, config) {
     "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36";
   var lastChapterUrl = baseUrl + "/";
 
+  // The site rotates domains every so often: an OLD domain keeps answering, but
+  // with a tiny "address changed" page whose single main-btn link points at the
+  // NEW domain. fetchHtml follows that link on the fly and remembers old->new in
+  // domainMap, so URLs stored earlier (favorites/history) keep working too.
+  var domainMap = {};
+
   // The site is EUC-KR (KS X 1001). The app's http bridge falls back to a
   // latin1 byte string when UTF-8 decoding fails, so the source decodes the
   // 94x94 EUC-KR table itself and encodes Korean queries with the same table.
@@ -147,8 +153,44 @@ function createSource(api, config) {
     return out;
   }
 
-  async function fetchHtml(url, extraHeaders) {
-    var headers = mergeHeaders(defaultHeaders, extraHeaders);
+  function hostOf(url) {
+    var m = String(url || "").match(/^https?:\/\/([^\/?#]+)/i);
+    return m ? m[1].toLowerCase() : "";
+  }
+
+  // Returns the NEW base of a "address changed" page, or "" for a real page.
+  // Real pages carry site markup (t-card/gtag/...), so they never match; a moved
+  // page is the tiny main-btn notice (or, if that marker ever changes, any small
+  // page whose only absolute link points at another domain).
+  function redirectTarget(html, currentHost) {
+    if (/t-card|list-sec|gtag|ep-item|pg-btn|t-title|ep-date|w-title|vimg-area/.test(html)) return "";
+    var target = "";
+    var m =
+      html.match(/<a[^>]*class="[^"]*main-btn[^"]*"[^>]*href="(https?:\/\/[^"'\s>]+)"/i) ||
+      html.match(/<a[^>]*href="(https?:\/\/[^"'\s>]+)"[^>]*class="[^"]*main-btn[^"]*"/i);
+    if (m) target = m[1];
+    else if (html.length < 4000) {
+      var re = /href="(https?:\/\/[^"'\s>]+)"/gi, mm;
+      while ((mm = re.exec(html))) { target = mm[1]; break; }
+    }
+    if (!target) return "";
+    var h = hostOf(target);
+    if (!h || h === currentHost) return "";
+    return "https://" + h;
+  }
+
+  // Point a stored/old-domain URL at the domain it last moved to.
+  function rewriteSiteUrl(url) {
+    var u = String(url || "");
+    for (var i = 0; i < 5; i++) {
+      var h = hostOf(u);
+      if (!h || !domainMap[h]) break;
+      u = u.replace(/^https?:\/\/[^\/]+/i, "https://" + domainMap[h]);
+    }
+    return u;
+  }
+
+  async function doFetch(url, headers) {
     var res;
     if (api.http) {
       res = await api.http(url, { method: "GET", headers: headers });
@@ -161,7 +203,26 @@ function createSource(api, config) {
       err.status = res ? res.status : 0;
       throw err;
     }
-    return decodeEucKr(res.body || "");
+    return res;
+  }
+
+  async function fetchHtml(url, extraHeaders) {
+    url = rewriteSiteUrl(url);
+    var html = "";
+    for (var hop = 0; hop < 4; hop++) {
+      var headers = mergeHeaders(defaultHeaders, extraHeaders);
+      var res = await doFetch(url, headers);
+      html = decodeEucKr(res.body || "");
+      var next = redirectTarget(html, hostOf(url));
+      if (!next) return html;
+      // This domain moved: remember old->new, adopt the new base, follow once.
+      domainMap[hostOf(url)] = hostOf(next);
+      baseUrl = next;
+      defaultHeaders["Referer"] = next + "/";
+      lastChapterUrl = next + "/";
+      url = url.replace(/^https?:\/\/[^\/]+/i, next);
+    }
+    return html;
   }
 
   // Site taxonomy (wfwf559.com filter row, verified 2026-12-14). The adult

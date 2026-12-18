@@ -457,9 +457,25 @@ Downloader rules:
     the rest of the page is ads/trackers. Verified live: 150 pages,
     `chapter-664/0.jpg` answers `200 image/jpeg`.
 - `wfwf`
-  - Korean manhwa site 늑대닷컴 (`https://wfwf559.com`), served as
+  - Korean manhwa site 늑대닷컴 (`https://wfwf562.com`), served as
     `text/html; Charset=euc-kr`. It is a direct fetch (no CF challenge
     observed), `requires_cf: false`.
+  - **The site rotates domains** (wfwf559.com → wfwf562.com → …). An OLD
+    domain does not die: it keeps answering every path with a ~2KB
+    "address changed" page whose single `<a class="main-btn" href="…">`
+    points at the NEW domain. `fetchHtml` therefore self-heals: after each
+    fetch it checks the body with `redirectTarget` (a page with NO site
+    markup - t-card/gtag/list-sec/… - that carries the main-btn link, or any
+    <4000-char page whose only absolute link is foreign). On a hit it records
+    old→new in `domainMap`, adopts the new base (updating `baseUrl` and the
+    Referer), rewrites the URL origin and retries - up to 4 hops for a chain.
+    `rewriteSiteUrl` applies `domainMap` BEFORE fetching, so URLs stored
+    earlier (favorites / history pointing at an old domain) are moved to the
+    live domain without paying the moved-page fetch. The manifest `base_url`
+    is only the seed; the source finds the live domain on its own, so a future
+    rotation needs no app/config change. Verified live 2026-12-18: seeding
+    wfwf559.com returns wfwf562.com cards, and a stored
+    `wfwf559.com/list?toon=3652` detail loads 576 chapters.
   - **EUC-KR is handled inside `source.js`.** The app's http bridge
     (`_decodeResponseBody`) tries strict UTF-8 on the raw bytes and, when
     that throws, falls back to `response.body` (latin1 for the unknown

@@ -1,10 +1,10 @@
 {
-  "version": "1.70.1",
+  "version": "1.70.2",
   "schema_version": 3,
   "runtime_api_version": "1.0",
-  "manifest_version": "2026.12.15.2",
+  "manifest_version": "2026.12.18.1",
   "generated_at": "2026-09-04T14:30:00Z",
-  "last_updated": "2026-12-15T00:00:00Z",
+  "last_updated": "2026-12-18T00:00:00Z",
   "sid_policy": "Stable 3-digit numeric source id (101-999). Assigned once, NEVER changed, NEVER reused after removal. Use for favorites/history/settings keys in app & server.",
   "min_app_version": "1.4.0",
   "repository": {
@@ -3625,24 +3625,24 @@
       "id": "wfwf",
       "sid": 164,
       "name": "WolfToon (늑대닷컴)",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "enabled": true,
       "status": "beta",
-      "base_url": "https://wfwf559.com",
-      "website_url": "https://wfwf559.com",
-      "icon_url": "https://www.google.com/s2/favicons?sz=64&domain=wfwf559.com",
+      "base_url": "https://wfwf562.com",
+      "website_url": "https://wfwf562.com",
+      "icon_url": "https://www.google.com/s2/favicons?sz=64&domain=wfwf562.com",
       "requires_cf": false,
-      "image_referer": "https://wfwf559.com/",
+      "image_referer": "https://wfwf562.com/",
       "headers": {
         "User-Agent": "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         "Accept-Language": "ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7",
-        "Referer": "https://wfwf559.com/",
+        "Referer": "https://wfwf562.com/",
         "Cookie": "btn19off=1"
       },
       "script": {
         "url": "sources/wfwf/source.js",
-        "sha256": "3959DE3FD8E3F142C9A2115A16F048A8FAAD847CB838CB78E136784F056B50B2",
+        "sha256": "0C71588AA95BF4AA55A518F1D7BEC6323A5149FE630E5E7B094D9750E282D3E6",
         "entry": "createSource"
       },
       "capabilities": {
@@ -3663,8 +3663,8 @@
         "language": "ko",
         "adult": false,
         "author": "HunterToon Team",
-        "description": "WolfToon / 늑대닷컴 (wfwf559.com) - Korean manhwa source (EUC-KR pages). Ongoing (/ing) and completed (/end) webtoon catalogue, 14 safe genre filters and Korean/English search. Strict safe mode: every browse, search and filter request forces t2=1 (일반) and sends the adult-off cookie; the 만화책 (/cm, /cl), 짤러리 and betting sections are never requested. Cards and details carrying the 19 badge or adult/deviant genre tags (성인, BL, 백합, 붕탁, TS, 여장, ...) are dropped, and an unsafe detail page is refused instead of loaded. The detail page lists the full chapter list across its 100-chapter pages; reader pages come from the vimg-area data-src images, which require the site Referer.",
-        "changelog": "v1.0.0: new source. Built-in EUC-KR decoding/encoding (the app http bridge falls back to a latin1 byte string on non-UTF-8 pages): 94x94 KS X 1001 table for page text and for percent-encoding Korean search queries/genre filters. Catalog (/ing ongoing, /end completed), 14 safe genres, Korean/English search, full chapter list fetched across all newest-first 100-chapter pages, reader images from #vimg-area data-src. Safe mode: all list/search/filter URLs force t2=1 and send Cookie btn19off=1; /list-only cards (drops /cl 만화책), badge-19 cards and blocked genres (성인, BL, 백합, 붕탁, TS, 여장, ...) are filtered client-side; detail pages re-check the genre tags and 19 badge and throw on unsafe titles; out-of-range pages return empty so infinite scroll stops.",
+        "description": "WolfToon / 늑대닷컴 (wfwf562.com) - Korean manhwa source (EUC-KR pages). Ongoing (/ing) and completed (/end) webtoon catalogue, 14 safe genre filters and Korean/English search. Strict safe mode: every browse, search and filter request forces t2=1 (일반) and sends the adult-off cookie; the 만화책 (/cm, /cl), 짤러리 and betting sections are never requested. Cards and details carrying the 19 badge or adult/deviant genre tags (성인, BL, 백합, 붕탁, TS, 여장, ...) are dropped, and an unsafe detail page is refused instead of loaded. The detail page lists the full chapter list across its 100-chapter pages; reader pages come from the vimg-area data-src images, which require the site Referer. The site rotates domains: an old domain answers with a tiny 'address changed' page whose main-btn link points at the new one, so the source follows that link automatically and remembers old->new (stored favorites/history URLs are rewritten too).",
+        "changelog": "v1.1.0: domain self-heal. The site moves between domains (wfwf559.com -> wfwf562.com -> ...); an old domain keeps answering with a ~2KB 'address changed' page whose single main-btn link targets the new domain. fetchHtml now detects that page (no site markup + main-btn, or any small page whose only absolute link is foreign), adopts the new domain, updates the Referer, and retries - up to 4 hops for a chain. old->new is remembered in domainMap so URLs stored earlier (favorites/history) are rewritten to the live domain before fetching. base_url/website_url/image_referer moved to the live domain. v1.0.0: new source. Built-in EUC-KR decoding/encoding (the app http bridge falls back to a latin1 byte string on non-UTF-8 pages): 94x94 KS X 1001 table for page text and for percent-encoding Korean search queries/genre filters. Catalog (/ing ongoing, /end completed), 14 safe genres, Korean/English search, full chapter list fetched across all newest-first 100-chapter pages, reader images from #vimg-area data-src. Safe mode: all list/search/filter URLs force t2=1 and send Cookie btn19off=1; /list-only cards (drops /cl 만화책), badge-19 cards and blocked genres (성인, BL, 백합, 붕탁, TS, 여장, ...) are filtered client-side; detail pages re-check the genre tags and 19 badge and throw on unsafe titles; out-of-range pages return empty so infinite scroll stops.",
         "ai_translation": false
       },
       "display": {

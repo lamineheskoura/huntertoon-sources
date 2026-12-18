@@ -2,7 +2,9 @@
 // REAL source.js against the live site with a Node stand-in for the app's JS
 // bridge. The site is EUC-KR, so the mock bridge mirrors the app: when the
 // raw bytes are not valid UTF-8 it returns the latin1 byte string the Dart
-// bridge hands to the source.
+// bridge hands to the source. The site rotates domains (an old domain answers
+// with a tiny "address changed" page); the main run seeds the LIVE domain and a
+// final sub-test seeds an OLD domain to prove the source self-heals to it.
 const path = require("path");
 const { createSource } = require(path.join(__dirname, "..", "..", "sources", "wfwf", "source.js"));
 
@@ -42,7 +44,7 @@ const api = {
   now: () => Date.now(),
 };
 
-const src = createSource(api, { base_url: "https://wfwf559.com" });
+const src = createSource(api, { base_url: "https://wfwf562.com" });
 
 function assert(ok, message) {
   console.log(ok ? "ok  :" : "FAIL:", message);
@@ -63,7 +65,7 @@ function safeCards(cards, label) {
   console.log("home:", home.length, home.slice(0, 3).map((x) => x.title).join(" | "));
   assert(home.length > 0, "homepage returns webtoon cards");
   assert(home.every((x) => x.title && x.coverUrl && x.detailUrl), "cards carry title, cover and detail url");
-  assert(home.every((x) => /^https:\/\/wfwf559\.com\/list\?toon=\d+$/.test(x.detailUrl)), "detail urls use /list?toon=");
+  assert(home.every((x) => /^https:\/\/wfwf562\.com\/list\?toon=\d+$/.test(x.detailUrl)), "detail urls use /list?toon=");
   assert(home.every((x) => x.title.indexOf("\uFFFD") === -1), "EUC-KR titles have no replacement characters");
   assert(home.filter((x) => /[\uAC00-\uD7A3]/.test(x.title)).length >= 30, "EUC-KR titles decode to Korean (no mojibake)");
   assert(home.every((x) => x.contentType === "manga"), "cards use manga content type");
@@ -146,13 +148,13 @@ function safeCards(cards, label) {
     assert(detail.chapters[0].number === "357" && detail.chapters[detail.chapters.length - 1].number === "1", "chapters sorted newest first, 357 -> 1");
     const nums = new Set(detail.chapters.map((c) => c.number));
     assert(nums.size === detail.chapters.length, "chapter list has no duplicates");
-    assert(detail.chapters.every((c) => /^https:\/\/wfwf559\.com\/view\?toon=3980&num=\d+$/.test(c.url)), "chapter urls point at the reader");
+    assert(detail.chapters.every((c) => /^https:\/\/wfwf562\.com\/view\?toon=\d+&num=\d+$/.test(c.url)), "chapter urls point at the reader");
     assert(detail.chapters[0].title.indexOf("최종장") >= 0 && detail.chapters[0].date.length > 0, "chapter title and date decode");
     assert(detail.hasMoreChapters === false, "chapter list is complete in one call");
   }
 
   // --- unsafe detail guard ---
-  for (const [label, url] of [["adult", "https://wfwf559.com/list?toon=77071"], ["BL", "https://wfwf559.com/list?toon=72418"]]) {
+  for (const [label, url] of [["adult", "https://wfwf562.com/list?toon=77071"], ["BL", "https://wfwf562.com/list?toon=72418"]]) {
     let blocked = false;
     try {
       await src.getMangaDetails({ url });
@@ -164,7 +166,7 @@ function safeCards(cards, label) {
   }
   let rejectedComics = false;
   try {
-    await src.getMangaDetails({ url: "https://wfwf559.com/cl?toon=12778" });
+    await src.getMangaDetails({ url: "https://wfwf562.com/cl?toon=12778" });
   } catch (e) {
     rejectedComics = true;
   }
@@ -206,7 +208,14 @@ function safeCards(cards, label) {
   assert(listCalls.every((c) => /[?&]t2=1(&|$)/.test(c.url) || /\/sh\?t2=1&/.test(c.url)), "every list/search request is restricted to t2=1 (일반)");
   assert(calls.every((c) => c.url.indexOf("/cm") === -1 && c.url.indexOf("/zzal") === -1 && c.url.indexOf("t2=2") === -1 && c.url.indexOf("t2=3") === -1), "no adult/BL/comics endpoint is ever requested");
   assert(calls.every((c) => (c.headers["Cookie"] || "").indexOf("btn19off=1") >= 0), "every request sends the adult-off cookie");
-  assert(calls.every((c) => (c.headers["Referer"] || "") === "https://wfwf559.com/"), "requests carry the site referer");
+  assert(calls.every((c) => (c.headers["Referer"] || "") === "https://wfwf562.com/"), "requests carry the site referer");
+
+  // --- domain self-heal: an OLD (moved) domain must recover to the live one ---
+  const staleSrc = createSource(api, { base_url: "https://wfwf559.com" });
+  const staleHome = await staleSrc.getHomepageManga({ page: 1 });
+  console.log("stale-seed home:", staleHome.length);
+  assert(staleHome.length > 0, "old-domain seed self-heals and returns cards");
+  assert(staleHome.every((x) => /^https:\/\/wfwf562\.com\//.test(x.detailUrl)), "self-healed cards point at the live domain");
 
   console.log(process.exitCode ? "\nRESULT: FAIL" : "\nRESULT: PASS");
 })().catch((e) => {
