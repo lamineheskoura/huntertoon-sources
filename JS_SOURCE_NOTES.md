@@ -591,16 +591,25 @@ Downloader rules:
     `/chapter-N/` is 404; a wrong slug redirects to the canonical slug (200).
     The source loads the full pack first and falls back to SSR + manifest
     `live_tail`.
-  - **Reader cookie guard (v1.0.5)**: a chapter request without the reader
+  - **Reader cookie guard (v1.0.6)**: a chapter request without the reader
     cookie gets HTTP 303 -> `?wor_start=1` -> HTTP 409 `متابعة القراءة`
     (`x-wor-decision: wor_guard_start`, body `فعّل ملفات تعريف الارتباط
-    لمتابعة القراءة.`) with `Set-Cookie`; a retry carrying that cookie returns
-    200 with `div.wor-reader-text-surface` paragraphs. `fetchHtml` retries
-    once on 409 so the app (which captures `Set-Cookie` from Cronet responses
-    into `CfCookieStore`) replays the cookie on the second call; a persistent
-    guard throws `HTTP 409` and a guard page served as 200 throws
-    `cloudflare_blocked` instead of returning empty text. `fetchMoreChapters`
-    prev-chain chapter fetches go through the same retry.
+    لمتابعة القراءة.`) with `Set-Cookie: __Host-wor_read=...`; a retry
+    carrying that cookie returns 200 with `div.wor-reader-text-surface`
+    paragraphs. The app's `CfCookieStore.captureFromSetCookie` ignores
+    non-CF cookies while the host jar is empty, so v1.0.5's app-side capture
+    never happened on a fresh domain and the retry still hit 409.
+    v1.0.6 keeps a source-side cookie jar: `fetchHtml` parses `Set-Cookie`
+    (case-insensitive header lookup, array or Cronet comma/newline-joined
+    values, preserving `=` in values), replays `Cookie` on 303/409/403 guard
+    responses (up to 2 retries; newer Set-Cookie rotates the stored value),
+    and throws `cloudflare_blocked` when the guard persists or serves the
+    403 puzzle verify page (`التحقق قبل متابعة القراءة`, `reader-puzzle.js`)
+    instead of letting the app swallow it into "no pages". Guard pages
+    served as 200 are also rejected (`cloudflare_blocked`). The allowed
+    chapter page legitimately contains `متابعة القراءة` once, so only the
+    guard-specific phrases/headers are markers. `fetchJson` also captures
+    cookies; `fetchMoreChapters` prev-chain fetches go through `fetchHtml`.
   - **No hardcoded default fingerprint (v1.0.5)**: the source and manifest no
     longer send the Pixel-7 Chrome/124 `User-Agent`. The app's fingerprint /
     engine identity and client hints must travel coherently with the CF
@@ -608,9 +617,12 @@ Downloader rules:
     `FetchOrchestrator._stealthHeaders`, so a hardcoded UA overrode the app
     identity and broke chapter access. `getImageHeaders` also leaves UA to the
     app (Referer + Accept kept).
-  - Live verification (in-app browser; plain curl/Node gets CF 403): detail
-    `the-epic-of-the-scion-of-fear` = 85 chapters, 0 slugless,
-    `hasMoreChapters: false`; chapter 80 (first hit simulated cookie-less ->
-    409, retry -> 200) = `الفصل 80 : كوابيس`, 9555 chars; no request carries
-    a `User-Agent` header. Offline self-check:
-    `tools/galaxy_novels/galaxy_novels_selfcheck.js`.
+  - Live verification (real Chrome via CDP, fresh profile; plain curl/Node
+    gets CF 403): detail `the-epic-of-the-scion-of-fear` = 30 SSR items +
+    manifest/pack 85 chapters (pack 200, 38 KB); chapter 80 = 303 with
+    `Set-Cookie __Host-wor_read` -> 200 `?wor_start=1` page (184 surface
+    `<p>`; source extracts `الفصل 80 : كوابيس`, 98 non-empty paragraphs =
+    9555 chars); empty-jar browser probe 409 `wor_guard_start` with
+    Set-Cookie -> next request 200. Offline self-check (covers 409 replay,
+    joined cookies, 303->409 rotation, persistent guard, 200 guard/verify
+    rejection): `tools/galaxy_novels/galaxy_novels_selfcheck.js`.

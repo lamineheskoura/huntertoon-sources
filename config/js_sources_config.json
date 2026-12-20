@@ -1,8 +1,8 @@
 {
-  "version": "1.70.4",
+  "version": "1.70.5",
   "schema_version": 3,
   "runtime_api_version": "1.0",
-  "manifest_version": "2026.12.20.2",
+  "manifest_version": "2026.12.20.3",
   "generated_at": "2026-09-04T14:30:00Z",
   "last_updated": "2026-12-20T00:00:00Z",
   "sid_policy": "Stable 3-digit numeric source id (101-999). Assigned once, NEVER changed, NEVER reused after removal. Use for favorites/history/settings keys in app & server.",
@@ -2263,7 +2263,7 @@
       "id": "galaxy_novels",
       "sid": 140,
       "name": "Galaxy Novels",
-      "version": "1.0.5",
+      "version": "1.0.6",
       "enabled": true,
       "status": "beta",
       "base_url": "https://galaxynovels.com",
@@ -2278,7 +2278,7 @@
       },
       "script": {
         "url": "sources/galaxy_novels/source.js",
-        "sha256": "78eeb7d08beb0f9abd6cdf7bbca74c31c6a08aeb15261d4436ed5a4083f7f566",
+        "sha256": "bdc58756c5a2c3f24075470195a7e2fa030125816150e1f6aa77a2f3bc2fd1ed",
         "entry": "createSource"
       },
       "capabilities": {
@@ -2300,7 +2300,7 @@
         "adult": false,
         "author": "HunterToon Team",
         "description": "Galaxy Novels - Arabic novels source (WordPress WOR-Reader). Server-rendered homepage/search (?s= server-side), details with SSR chapters (30) merged with manifest live_tail (50), text chapters via wor-reader-text-surface. Chapter path is Cloudflare-gated: requires browser stack.",
-        "changelog": "v1.0.5: fix chapter reading. Chapter pages are behind a reader cookie guard (HTTP 409 until the Set-Cookie is replayed); the source now retries once after the app captures it, detects guard pages, and no longer sends a hardcoded default User-Agent so the app's fingerprint identity is used. v1.0.4: library pagination (?library_page) + real genre/status filters (42 genres). v1.0.3: full chapter pack.",
+        "changelog": "v1.0.6: source-side reader guard cookie jar. fetchHtml parses Set-Cookie (including Cronet comma-joined values) from 303/409/403 guard responses, replays __Host-wor_read in Cookie on retry (up to 2 retries), and throws cloudflare_blocked when the guard persists or serves the verify puzzle instead of silently returning no pages. v1.0.5: fix chapter reading. Chapter pages are behind a reader cookie guard (HTTP 409 until the Set-Cookie is replayed); the source retries once after the app captures it, detects guard pages, and no longer sends a hardcoded default User-Agent so the app's fingerprint identity is used. v1.0.4: library pagination (?library_page) + real genre/status filters (42 genres). v1.0.3: full chapter pack.",
         "ai_translation": false
       },
       "display": {

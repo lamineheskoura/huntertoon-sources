@@ -88,25 +88,101 @@ function createSource(api, config) {
     return baseUrl + "/" + url;
   }
 
+  var cookieJar = "";
+
+  function headerValue(headers, name) {
+    var low = String(name || "").toLowerCase();
+    for (var k in headers || {}) {
+      if (String(k).toLowerCase() === low) return headers[k];
+    }
+    return "";
+  }
+
+  function rememberCookies(res) {
+    try {
+      var raw = headerValue((res && res.headers) || {}, "set-cookie");
+      if (!raw) return;
+      // Cronet joins repeated Set-Cookie values with ',' (or '\n' via a bridge).
+      var parts = raw instanceof Array
+        ? raw
+        : String(raw).split(/\n|,(?=\s*[A-Za-z0-9_-]+=)/);
+      var store = {};
+      var existing = String(cookieJar || "").split(/;\s*/);
+      var i;
+      for (i = 0; i < existing.length; i++) {
+        var kv = existing[i].split("=");
+        if (kv.length >= 2 && kv[0]) store[kv[0]] = existing[i].substring(kv[0].length + 1);
+      }
+      for (i = 0; i < parts.length; i++) {
+        var first = String(parts[i] || "").split(";")[0].trim();
+        var eq = first.indexOf("=");
+        if (eq <= 0) continue;
+        var name = first.substring(0, eq).trim();
+        var value = first.substring(eq + 1).trim();
+        if (!name || !value || name === "__proto__" || name === "constructor" || name === "prototype") continue;
+        store[name] = value.replace(/[\r\n]/g, "");
+      }
+      var out = [];
+      for (var n in store) if (store[n]) out.push(n + "=" + store[n]);
+      cookieJar = out.join("; ");
+    } catch (e) {}
+  }
+
+  function withCookies(headers) {
+    var out = {};
+    for (var k in headers) out[k] = headers[k];
+    if (cookieJar) out["Cookie"] = cookieJar;
+    return out;
+  }
+
+  function isBlockedPage(pageHtml) {
+    var low = String(pageHtml || "").toLowerCase();
+    return low.indexOf("you have been blocked") !== -1 ||
+      low.indexOf("just a moment") !== -1 ||
+      low.indexOf("cf-chl") !== -1 ||
+      low.indexOf("cf_chl") !== -1 ||
+      low.indexOf("wor_guard_start") !== -1 ||
+      low.indexOf("wor_guard_verify") !== -1 ||
+      low.indexOf("فعّل ملفات تعريف الارتباط لمتابعة القراءة") !== -1 ||
+      low.indexOf("التحقق قبل متابعة القراءة") !== -1 ||
+      low.indexOf("reader-puzzle.js") !== -1;
+  }
+
+  function isGuardResponse(res) {
+    if (!res) return false;
+    var decision = String(headerValue(res.headers || {}, "x-wor-decision") || "").toLowerCase();
+    if (decision.indexOf("wor_guard_") !== -1) return true;
+    if (res.status === 409 || res.status === 303) return true;
+    if (res.status === 403 && isBlockedPage(res.body)) return true;
+    return false;
+  }
+
   async function fetchHtml(url) {
     if (api.http) {
       var res = null;
-      for (var attempt = 0; attempt < 2; attempt++) {
-        res = await api.http(url, { method: "GET", headers: HTML_HEADERS });
-        // The reader guard answers 409 with Set-Cookie; the app stores that
-        // cookie from the response, so one retry carries it and gets 200.
-        if (res && res.status === 409) continue;
+      for (var attempt = 0; attempt < 3; attempt++) {
+        res = await api.http(url, { method: "GET", headers: withCookies(HTML_HEADERS) });
+        rememberCookies(res);
+        // The reader guard answers 303/409 with Set-Cookie __Host-wor_read;
+        // replaying that cookie returns the chapter HTML on the next attempt.
+        if (isGuardResponse(res)) continue;
         break;
+      }
+      if (res && (isGuardResponse(res) || isBlockedPage(res.body))) {
+        throw new Error("cloudflare_blocked: reader guard HTTP " + res.status + " for " + url);
       }
       if (!res || !res.ok) throw new Error("HTTP " + (res ? res.status : 0) + " for " + url);
       return res.body || "";
     }
-    return (await api.fetchText(url, HTML_HEADERS)) || "";
+    var text = (await api.fetchText(url, HTML_HEADERS)) || "";
+    if (isBlockedPage(text)) throw new Error("cloudflare_blocked: reader guard for " + url);
+    return text;
   }
 
   async function fetchJson(url) {
     if (api.http) {
-      var res = await api.http(url, { method: "GET", headers: HTML_HEADERS });
+      var res = await api.http(url, { method: "GET", headers: withCookies(HTML_HEADERS) });
+      rememberCookies(res);
       if (!res || !res.ok) throw new Error("HTTP " + (res ? res.status : 0) + " for " + url);
       return JSON.parse(res.body || "{}");
     }
@@ -381,16 +457,6 @@ function createSource(api, config) {
     }
     out.sort(function (a, b) { return b.number - a.number; });
     return out;
-  }
-
-  function isBlockedPage(pageHtml) {
-    var low = String(pageHtml || "").toLowerCase();
-    return low.indexOf("you have been blocked") !== -1 ||
-      low.indexOf("just a moment") !== -1 ||
-      low.indexOf("cf-chl") !== -1 ||
-      low.indexOf("cf_chl") !== -1 ||
-      low.indexOf("wor_guard_start") !== -1 ||
-      low.indexOf("فعّل ملفات تعريف الارتباط") !== -1;
   }
 
   async function extractChapterParagraphs(pageHtml) {
