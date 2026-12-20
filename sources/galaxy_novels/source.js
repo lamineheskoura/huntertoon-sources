@@ -1,9 +1,7 @@
 function createSource(api, config) {
   var DEFAULT_BASE_URL = "https://galaxynovels.com";
   var baseUrl = ((config && config.base_url) || DEFAULT_BASE_URL).replace(/\/+$/, "");
-  var userAgent = (config && config.user_agent) || "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36";
   var HTML_HEADERS = {
-    "User-Agent": userAgent,
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
     "Accept-Language": "ar,en-US;q=0.9,en;q=0.8",
     "Referer": baseUrl + "/",
@@ -92,7 +90,14 @@ function createSource(api, config) {
 
   async function fetchHtml(url) {
     if (api.http) {
-      var res = await api.http(url, { method: "GET", headers: HTML_HEADERS });
+      var res = null;
+      for (var attempt = 0; attempt < 2; attempt++) {
+        res = await api.http(url, { method: "GET", headers: HTML_HEADERS });
+        // The reader guard answers 409 with Set-Cookie; the app stores that
+        // cookie from the response, so one retry carries it and gets 200.
+        if (res && res.status === 409) continue;
+        break;
+      }
       if (!res || !res.ok) throw new Error("HTTP " + (res ? res.status : 0) + " for " + url);
       return res.body || "";
     }
@@ -383,7 +388,9 @@ function createSource(api, config) {
     return low.indexOf("you have been blocked") !== -1 ||
       low.indexOf("just a moment") !== -1 ||
       low.indexOf("cf-chl") !== -1 ||
-      low.indexOf("cf_chl") !== -1;
+      low.indexOf("cf_chl") !== -1 ||
+      low.indexOf("wor_guard_start") !== -1 ||
+      low.indexOf("فعّل ملفات تعريف الارتباط") !== -1;
   }
 
   async function extractChapterParagraphs(pageHtml) {
@@ -620,7 +627,7 @@ function createSource(api, config) {
       var url = abs((args && args.url) || "");
       var pageHtml = await fetchHtml(url);
       if (isBlockedPage(pageHtml)) {
-        return { kind: "text", chapterTitle: "", textContent: "" };
+        throw new Error("cloudflare_blocked: " + url);
       }
       var chapterTitle = stripHtml(await api.cssText(pageHtml, "article.wor-reading-page h1") || "");
       if (!chapterTitle) chapterTitle = stripHtml(await api.cssAttr(pageHtml, "meta[property='og:title']", "content") || "");
@@ -660,7 +667,6 @@ function createSource(api, config) {
 
     getImageHeaders(args) {
       return {
-        "User-Agent": userAgent,
         "Referer": baseUrl + "/",
         "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
         "Accept-Language": "ar,en-US;q=0.9,en;q=0.8"

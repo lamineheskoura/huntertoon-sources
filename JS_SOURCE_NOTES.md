@@ -579,3 +579,38 @@ Downloader rules:
     reader pages + image download, the locked chapter, the request policy -
     every request goes to api.vortexscans.org - and the fail-closed paths:
     a 429 and a malformed payload must throw, not return an empty list).
+- `galaxy_novels`
+  - Arabic novels site (`https://galaxynovels.com`, WordPress WOR-Reader,
+    sid 140), `requiresCloudflare: true`.
+  - **Detail + chapter list**: the detail page SSR carries 30 slugged chapter
+    links (`article.wor-novel-chapter-item`), `data-rendered-total` (85 for
+    `the-epic-of-the-scion-of-fear`) and `data-manifest-url`. The manifest
+    JSON (`/wp-content/uploads/wor-reader-cache/chapters/manifest/novel-<id>.json`,
+    schema 2) points to a pack JSON with all chapters (`pack_url`); every
+    chapter URL includes its Arabic slug (`/chapter-80/<slug>/`). Slugless
+    `/chapter-N/` is 404; a wrong slug redirects to the canonical slug (200).
+    The source loads the full pack first and falls back to SSR + manifest
+    `live_tail`.
+  - **Reader cookie guard (v1.0.5)**: a chapter request without the reader
+    cookie gets HTTP 303 -> `?wor_start=1` -> HTTP 409 `متابعة القراءة`
+    (`x-wor-decision: wor_guard_start`, body `فعّل ملفات تعريف الارتباط
+    لمتابعة القراءة.`) with `Set-Cookie`; a retry carrying that cookie returns
+    200 with `div.wor-reader-text-surface` paragraphs. `fetchHtml` retries
+    once on 409 so the app (which captures `Set-Cookie` from Cronet responses
+    into `CfCookieStore`) replays the cookie on the second call; a persistent
+    guard throws `HTTP 409` and a guard page served as 200 throws
+    `cloudflare_blocked` instead of returning empty text. `fetchMoreChapters`
+    prev-chain chapter fetches go through the same retry.
+  - **No hardcoded default fingerprint (v1.0.5)**: the source and manifest no
+    longer send the Pixel-7 Chrome/124 `User-Agent`. The app's fingerprint /
+    engine identity and client hints must travel coherently with the CF
+    clearance cookie; caller headers win in
+    `FetchOrchestrator._stealthHeaders`, so a hardcoded UA overrode the app
+    identity and broke chapter access. `getImageHeaders` also leaves UA to the
+    app (Referer + Accept kept).
+  - Live verification (in-app browser; plain curl/Node gets CF 403): detail
+    `the-epic-of-the-scion-of-fear` = 85 chapters, 0 slugless,
+    `hasMoreChapters: false`; chapter 80 (first hit simulated cookie-less ->
+    409, retry -> 200) = `الفصل 80 : كوابيس`, 9555 chars; no request carries
+    a `User-Agent` header. Offline self-check:
+    `tools/galaxy_novels/galaxy_novels_selfcheck.js`.
