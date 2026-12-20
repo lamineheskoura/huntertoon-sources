@@ -146,44 +146,64 @@ function createSource(api, config) {
     return m ? "chapter-" + m[1] : "";
   }
 
-  function pagesFromChapter(chapter) {
-    var imgs = Array.isArray(chapter.images) ? chapter.images.slice().sort(function (a, b) { return (a.order || 0) - (b.order || 0); }) : [];
-    return imgs.map(function (p) { return sanitizeImageUrl(p.url); }).filter(function (u) { return !!u; });
-  }
-
   function htmlToText(html) {
     var text = String(html || "");
+    text = text.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, "");
     text = text.replace(/<br\s*\/?>/gi, "\n");
-    text = text.replace(/<\/p>/gi, "\n");
+    text = text.replace(/<\/(?:p|div|h[1-6]|li|blockquote|section)>/gi, "\n");
     text = text.replace(/<[^>]*>/g, "");
     text = text.replace(/&nbsp;/gi, " ")
-      .replace(/&quot;/g, "\"")
+      .replace(/&quot;/gi, "\"")
       .replace(/&#39;|&rsquo;/g, "'")
       .replace(/&ldquo;|&rdquo;/g, "\"")
       .replace(/&hellip;/g, "…")
+      .replace(/&mdash;/g, "—")
+      .replace(/&ndash;/g, "–")
       .replace(/&amp;/g, "&")
       .replace(/&lt;/g, "<")
       .replace(/&gt;/g, ">");
-    return text.replace(/\n{3,}/g, "\n\n").trim();
+    return text.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
   }
 
-  async function getChapterData(chapterUrl) {
-    var slug = extractSlug(chapterUrl);
-    var chapterSlug = extractChapterSlug(chapterUrl);
-    if (!slug || !chapterSlug) return null;
-    var data = await getJson(apiBase + "/api/chapter" + buildQuery({ mangaslug: slug, chapterslug: chapterSlug }));
-    return data && data.chapter;
+  function isProtectedChapter(html) {
+    return /["']?requiresProtectedFetch["']?\s*:\s*(?:!0|true)\b/.test(String(html || ""));
   }
 
-  async function getChapterPagesFromApi(chapterUrl) {
-    var chapter = await getChapterData(chapterUrl);
-    if (!chapter) return null;
-    if (chapter.isLocked === true || !Array.isArray(chapter.images) || chapter.images.length === 0) {
-      var err = new Error("Chapter is locked");
-      err.isLocked = true;
-      throw err;
+  function pagesFromHtml(html) {
+    if (isProtectedChapter(html)) return [];
+    var pages = [];
+    var seen = {};
+    var tagRe = /<meta\b[^>]*>/gi;
+    var tag;
+    while ((tag = tagRe.exec(html))) {
+      var value = tag[0];
+      if (!/itemprop=["']image["']/i.test(value)) continue;
+      var content = value.match(/content=["']([^"']+)["']/i);
+      if (!content) continue;
+      var url = sanitizeImageUrl(content[1]);
+      if (url && !seen[url]) {
+        seen[url] = true;
+        pages.push(url);
+      }
     }
-    return pagesFromChapter(chapter);
+    return pages;
+  }
+
+  function novelTextFromHtml(html) {
+    if (isProtectedChapter(html)) return "";
+    var open = String(html || "").match(/<div[^>]*class=["'][^"']*\bnovel-reader-content\b[^"']*["'][^>]*>/i);
+    if (!open) return "";
+    var start = open.index + open[0].length;
+    var tagRe = /<\/?div\b[^>]*>/gi;
+    tagRe.lastIndex = start;
+    var depth = 1;
+    var tag;
+    while ((tag = tagRe.exec(html))) {
+      if (tag[0].charAt(1) === "/") depth--;
+      else depth++;
+      if (depth === 0) return htmlToText(html.slice(start, tag.index));
+    }
+    return "";
   }
 
   function extractPostId(html) {
@@ -341,33 +361,26 @@ function createSource(api, config) {
     async getChapterPages(args) {
       var chapterUrl = makeAbsolute((args && args.url) || "");
       lastChapterUrl = chapterUrl;
-      try {
-        var pages = await getChapterPagesFromApi(chapterUrl);
-        if (pages && pages.length) return pages;
-      } catch (e) {}
-      return [];
+      var html = await getHtml(chapterUrl);
+      return pagesFromHtml(html);
     },
 
     async getChapterContent(args) {
       var chapterUrl = makeAbsolute((args && args.url) || "");
       lastChapterUrl = chapterUrl;
-      var chapter = null;
-      try {
-        chapter = await getChapterData(chapterUrl);
-      } catch (e) {}
-      if (!chapter || chapter.isLocked === true) {
-        return { kind: "text", chapterTitle: "", textContent: "" };
-      }
-      var isNovel = !!((chapter.mangaPost && chapter.mangaPost.isNovel) || (chapter.content && !(Array.isArray(chapter.images) && chapter.images.length)));
-      if (isNovel) {
-        var number = String(chapter.number || "");
+      var html = await getHtml(chapterUrl);
+      var pages = pagesFromHtml(html);
+      if (pages.length) return { kind: "image", imageUrls: pages };
+      var text = novelTextFromHtml(html);
+      if (text) {
+        var number = chapterNumber(extractChapterSlug(chapterUrl) || chapterUrl);
         return {
           kind: "text",
-          chapterTitle: String(chapter.title || "") || (number ? "الفصل " + number : ""),
-          textContent: htmlToText(chapter.content || "")
+          chapterTitle: number && number !== "0" ? "الفصل " + number : "",
+          textContent: text
         };
       }
-      return { kind: "image", imageUrls: pagesFromChapter(chapter) };
+      return { kind: "text", chapterTitle: "", textContent: "" };
     },
 
     async fetchMoreChapters() {
@@ -395,3 +408,5 @@ function createSource(api, config) {
     }
   };
 }
+
+if (typeof module !== "undefined") module.exports = { createSource: createSource };

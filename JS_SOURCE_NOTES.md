@@ -264,6 +264,12 @@ Downloader rules:
 - `azora`
   - API pages can work while reader HTML still fails.
   - Reader extraction should prefer raw reader HTML parsing and proxied URL normalization.
+  - **Detail + chapter list** still work through the API: `/api/post?postSlug=<slug>` gives the post id and `/api/chapters?postId=<id>&perPage=999` lists every chapter with its `isLocked` flag (verified 24 chapters for `a-king-is-born-on-the-road`, 60 for the novel `a-maid-with-a-child1`).
+  - **`/api/chapter` is dead: HTTP 403 `{"error":"Open this chapter on the website"}` for every chapter.** `getChapterPages` / `getChapterContent` therefore read `https://azorafly.com/series/<slug>/chapter-N` (HTTP 200, Next.js App Router).
+  - **Image chapters**: the SSR `<meta itemProp="image" content="...">` tags inside the hidden `articleBody` section list the page URLs in reading order (same count/order as the RSC `readerImages[].displaySrc`). Pages live on `storage.azorafly.com` and answer `200 image/*` with the chapter Referer (also without one).
+  - **Novel chapters**: the SSR `<div class="novel-reader-content ...">` block holds the chapter HTML (the same content as the RSC `publicContentHtml`); headings and paragraphs are converted to text.
+  - **Locked chapters fail closed**: their HTML carries `requiresProtectedFetch:!0`, zero page meta tags and preview-only text, so `getChapterPages` returns `[]` and `getChapterContent` returns empty text. No page or text is returned when that marker is set.
+  - Live test: `tools/azora/azora_live_test.js` (home, detail + full chapter list + lock flags for the reported series, 13 reader pages + first/last image download, locked chapter, novel text chapter, and no `/api/chapter` calls).
 - `team_x`
   - Not a Cloudflare source.
   - Canonical host must stay consistent to avoid fake image 403s.

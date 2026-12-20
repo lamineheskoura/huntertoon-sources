@@ -1,10 +1,10 @@
 {
-  "version": "1.70.2",
+  "version": "1.70.3",
   "schema_version": 3,
   "runtime_api_version": "1.0",
-  "manifest_version": "2026.12.18.1",
+  "manifest_version": "2026.12.20.1",
   "generated_at": "2026-09-04T14:30:00Z",
-  "last_updated": "2026-12-18T00:00:00Z",
+  "last_updated": "2026-12-20T00:00:00Z",
   "sid_policy": "Stable 3-digit numeric source id (101-999). Assigned once, NEVER changed, NEVER reused after removal. Use for favorites/history/settings keys in app & server.",
   "min_app_version": "1.4.0",
   "repository": {
@@ -23,7 +23,7 @@
       "id": "azora",
       "sid": 103,
       "name": "أزورا مانجا (Azora Manga)",
-      "version": "1.3.0",
+      "version": "1.4.0",
       "enabled": true,
       "status": "stable",
       "base_url": "https://azorafly.com",
@@ -40,7 +40,7 @@
       },
       "script": {
         "url": "sources/azora/source.js",
-        "sha256": "914C60C653449B9A31E034466200638A23861DBE088A4AFDA3A059753508788B",
+        "sha256": "AED700093D9AE4E3523DD55719E1494AFDBD156E0E901D5DB8ECDA8A77F2DBB8",
         "entry": "createSource"
       },
       "capabilities": {
@@ -62,8 +62,8 @@
         "language": "ar",
         "adult": false,
         "author": "HunterToon Team",
-        "description": "Azora Manga source using the current azorafly.com API",
-        "changelog": "v1.3.0: Direct API-based fetching via api.azorafly.com; bypass broken frontend HTML entirely for instant chapter and image loading.",
+        "description": "Azora Manga / Novel source (azorafly.com). Catalog, search, genres and the full chapter list (including lock flags) come from api.azorafly.com; chapter pages and novel text are parsed from the chapter HTML (itemProp=image meta tags and the novel-reader-content block) because /api/chapter is disabled. Locked chapters expose no pages and no text.",
+        "changelog": "v1.4.0: fix chapter viewing. /api/chapter now answers HTTP 403 ('Open this chapter on the website'), so getChapterPages/getChapterContent read the chapter page HTML: ordered page URLs from the itemProp=image meta tags (same list as the RSC readerImages) and novel text from the novel-reader-content block. Locked/protected chapters fail closed (requiresProtectedFetch). v1.3.0: Direct API-based fetching via api.azorafly.com; bypass broken frontend HTML entirely for instant chapter and image loading.",
         "ai_translation": false
       },
       "display": {
