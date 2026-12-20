@@ -626,3 +626,35 @@ Downloader rules:
     Set-Cookie -> next request 200. Offline self-check (covers 409 replay,
     joined cookies, 303->409 rotation, persistent guard, 200 guard/verify
     rejection): `tools/galaxy_novels/galaxy_novels_selfcheck.js`.
+- `mknov`
+  - Arabic novels site (`https://www.mknov.com`, sid 122),
+    `requiresCloudflare: false`. Pages are Next.js App Router; all data is in
+    the single `self.__next_f.push` RSC payload. API: `/api/works?limit=30&offset=N`
+    (pagination; `?page=` is ignored), `/api/works/<id>/chapters` (full chapter
+    list), `/library?q=<q>` (server-rendered search in RSC `donghuaList`).
+  - **Detail (v1.0.3)**: the `WorkHero` props object `"donghua":{id, slug,
+    titleAr, title, author, translator, genres, year, totalChapters, status,
+    description, image}` can be on a row other than 18 (live detail row 14),
+    so the source searches the whole RSC payload for `"donghua":{`. Raw
+    control characters/newlines inside description strings break
+    `JSON.parse`, so `[\u0000-\u001F\u007F]` are replaced with spaces first.
+    Chapter list comes from `/api/works/<id>/chapters` (volumes/chapters,
+    sorted desc by chapter number, URLs `/novel/<id>/chapter/<chapterId>`).
+  - **Chapter text (v1.0.3)**: the body is not always row 18. `ReaderView`
+    props reference a text row with `"content":"$<rowKey>"` (live row `23`).
+    Text rows (`<key>:T<hex byte length>,<text>`) are length-prefixed in
+    **UTF-8 bytes** and have no newline separator before the next row, so
+    `readTextRow` slices by decoded byte count (counting surrogate pairs as
+    4 bytes) instead of regex row boundaries. The page's scrambled text uses
+    a per-request `ArabicProtected-N` font; `detectFontNumber` finds `N` and
+    `decodeScramble` maps each char through the embedded `MK_DECODERS[N]`
+    (empty mapping drops filler; unmapped spaces/punctuation pass through).
+    Verified live: chapter 2 (font 8) = 2802 chars, 40 paragraphs; chapter 1
+    = 3964 chars, 45 paragraphs, clean Arabic.
+  - **No hardcoded fingerprint (v1.0.3)**: the source and manifest headers no
+    longer send a `User-Agent`; the app's fingerprint/profile identity flows,
+    and `getImageHeaders` also leaves UA to the app (Referer + Accept kept).
+  - Live verification: detail `/novel/1703` = title `سيف ثاندر`, author
+    `رضا علاء`, year 2026, 2 chapters (`مالذي حصل` id 5870237 and `بدايتي` id
+    5869897); chapter title `الفصل 2 من رواية سيف ثاندر - مالذي حصل`.
+    Offline self-check: `tools/mknov/mknov_selfcheck.js`.

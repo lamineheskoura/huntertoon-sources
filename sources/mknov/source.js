@@ -2,13 +2,7 @@
 // Self-contained Arabic novel source using Next.js RSC + per-request protected font decoder.
 function createSource(api, config) {
   var baseUrl = ((config && config.base_url) || "https://www.mknov.com").replace(/\/+$/, "");
-  var cfgHeaders = (config && config.headers) || {};
-  var userAgent =
-    cfgHeaders["User-Agent"] ||
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
-
   var defaultHeaders = {
-    "User-Agent": userAgent,
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
     "Accept-Language": "ar,en;q=0.9",
     "Referer": baseUrl + "/",
@@ -124,6 +118,45 @@ function createSource(api, config) {
     var m = re.exec(rsc);
     if (m) end = m.index;
     return rsc.slice(start, end);
+  }
+
+  // Read an RSC text row (T<hex byte length>,<text>). Next.js length-prefixes
+  // T rows in UTF-8 bytes and does not put a newline before the next row.
+  function readTextRow(rsc, rowKey) {
+    var prefix = rowKey + ":T";
+    var pos = rsc.indexOf(prefix) === 0 ? 0 : rsc.indexOf("\n" + prefix);
+    if (pos === -1) return null;
+    if (rsc.charAt(pos) === "\n") pos++;
+    var rest = rsc.slice(pos + prefix.length);
+    var comma = rest.indexOf(",");
+    if (comma === -1) return null;
+    var hexLen = rest.slice(0, comma);
+    if (!/^[0-9a-fA-F]+$/.test(hexLen)) return null;
+    var byteLen = parseInt(hexLen, 16);
+    var text = rest.slice(comma + 1);
+    var bytes = 0, pos = 0;
+    while (pos < text.length && bytes < byteLen) {
+      var code = text.charCodeAt(pos);
+      if (code >= 0xD800 && code <= 0xDBFF && pos + 1 < text.length) {
+        bytes += 4;
+        pos += 2;
+      } else {
+        bytes += code < 0x80 ? 1 : (code < 0x800 ? 2 : 3);
+        pos++;
+      }
+    }
+    return text.slice(0, pos);
+  }
+
+  // The chapter body is the T row referenced by ReaderView's "content":"$<row>".
+  function findChapterText(rsc) {
+    var ref = rsc.match(/"content":"\$([0-9a-f]+)"/);
+    if (ref) {
+      var text = readTextRow(rsc, ref[1]);
+      if (text != null) return text;
+    }
+    // Legacy layout: scrambled body lived directly in row 18.
+    return stripTHeader(findRowText(rsc, "18"));
   }
 
   // Strip the leading T<hex>, hex-length prefix from a text row (returns content)
@@ -264,18 +297,18 @@ function createSource(api, config) {
     var rsc = extractRscPayload(html);
     var fontN = detectFontNumber(html);
 
-    // Row 18 contains WorkHero props like: {"donghua":{"id":...,...},"$L1a"}
-    // We need the donghua object specifically.
-    var row18 = findRowText(rsc, "18");
-    row18 = stripTHeader(row18);
+    // WorkHero props contain {"donghua":{id,titleAr,author,genres,status,description,...}}
+    // in the RSC payload (row key varies between builds, so search the payload).
     var donghua = null;
     var dongMarker = '"donghua":{';
-    var di = row18.indexOf(dongMarker);
+    var di = rsc.indexOf(dongMarker);
     if (di !== -1) {
-      var arrStart = di + dongMarker.length - 1; // point to {
-      var dongStr = extractBalanced(row18, arrStart, "{", "}");
+      var dongStr = extractBalanced(rsc, di + dongMarker.length - 1, "{", "}");
       if (dongStr) {
-        try { donghua = JSON.parse(dongStr); } catch (e) {}
+        try {
+          // Payload descriptions may carry raw newlines inside JSON strings.
+          donghua = JSON.parse(dongStr.replace(/[\u0000-\u001F\u007F]/g, " "));
+        } catch (e) {}
       }
     }
 
@@ -392,10 +425,8 @@ function createSource(api, config) {
     var fontN = detectFontNumber(html);
     var rsc = extractRscPayload(html);
 
-    // The chapter content is in row 18:T<hex>,<scrambled text>
-    var row18 = findRowText(rsc, "18");
-    // Some pushes end the row header only; concatenation still includes the content.
-    var content = stripTHeader(row18);
+    // ReaderView props reference the chapter body T row ("content":"$<row>").
+    var content = findChapterText(rsc);
     content = decodeScramble(content, fontN);
 
     // Try to extract chapter title: clean <title> from HTML (it's always plain, not scrambled)
@@ -475,7 +506,6 @@ function createSource(api, config) {
 
     getImageHeaders() {
       return {
-        "User-Agent": userAgent,
         "Referer": baseUrl + "/",
         "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
         "Accept-Language": "ar,en;q=0.9",
