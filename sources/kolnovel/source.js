@@ -1,15 +1,17 @@
+// HunterToon JS source for kolnovel.com (ملوك الروايات / KolNovel).
+// WordPress "starless" theme: the app/v2 REST API serves the catalog and the
+// reader, while the series page (SSR) carries the chapter index and the
+// per-page AJAX nonce used to page through it.
 function createSource(api, config) {
   var baseUrl = ((config && config.base_url) || "https://kolnovel.com").replace(/\/+$/, "");
   var apiBase = baseUrl + "/wp-json/app/v2";
-  var userAgent = (config && config.user_agent) || "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36";
+  // No User-Agent here: the app fingerprint/profile identity flows through.
   var headers = {
-    "User-Agent": userAgent,
     "Accept": "application/json, text/plain, */*",
     "Accept-Language": "ar,en-US;q=0.9,en;q=0.8",
     "Referer": baseUrl + "/"
   };
   var htmlHeaders = {
-    "User-Agent": userAgent,
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
     "Accept-Language": "ar,en-US;q=0.9,en;q=0.8",
     "Referer": baseUrl + "/",
@@ -18,9 +20,10 @@ function createSource(api, config) {
     "Sec-Fetch-Site": "same-origin",
     "Upgrade-Insecure-Requests": "1"
   };
-  var PAGE_SIZE = 40;
   var FILTER_SCAN_PAGES = 5;
   var GENRES = ["أكشن", "إثارة", "انتقام", "ايسيكاي", "الخيال العلمي", "بطل شرير", "بناء مملكة", "تدريب", "تقمص شخصيات", "تناسخ", "جريمة", "جوسي", "حروب", "حريم", "حياة مدرسية", "خارق للطبيعة", "خيال", "دراما", "دموي", "رعب", "رومانسي", "سحر", "سوداوي", "سياسة", "سينن", "شريحة من الحياة", "شونين", "شيانشيا", "ظواهر خارقة للطبيعة", "عسكري", "غموض", "فان فيكشن", "فانتازيا", "فنون القتال", "فنون قتال", "قوى خارقة", "كوميدي", "كوميديا", "مأساوي", "مؤامرة", "ما بعد الكارثة", "مضاد البطل", "مغامرة", "مكر و خداع", "ناضج", "نظام", "نفسي"];
+
+  function clean(s) { return String(s == null ? "" : s).replace(/\s+/g, " ").trim(); }
 
   function abs(url) {
     if (!url) return "";
@@ -33,133 +36,276 @@ function createSource(api, config) {
     return baseUrl + "/" + url;
   }
 
+  var NAMED_ENTITIES = {
+    amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: " ",
+    ldquo: "\u201C", rdquo: "\u201D", lsquo: "\u2018", rsquo: "\u2019",
+    hellip: "\u2026", mdash: "\u2014", ndash: "\u2013"
+  };
+
+  function codePoint(cp) {
+    if (!isFinite(cp) || cp <= 0 || cp > 0x10ffff) return "";
+    if (cp > 0xffff) {
+      var v = cp - 0x10000;
+      return String.fromCharCode(0xd800 + (v >> 10), 0xdc00 + (v & 0x3ff));
+    }
+    return String.fromCharCode(cp);
+  }
+
+  function decodeEntities(value) {
+    return String(value == null ? "" : value)
+      .replace(/&#x([0-9a-fA-F]+);/g, function (m, hex) { return codePoint(parseInt(hex, 16)); })
+      .replace(/&#(\d+);/g, function (m, dec) { return codePoint(parseInt(dec, 10)); })
+      .replace(/&([a-zA-Z]+);/g, function (m, name) {
+        var lower = name.toLowerCase();
+        return NAMED_ENTITIES[lower] === undefined ? m : NAMED_ENTITIES[lower];
+      });
+  }
+
+  function stripHtml(value) {
+    return decodeEntities(String(value == null ? "" : value)
+      .replace(/<script[\s\S]*?<\/script>/gi, "")
+      .replace(/<style[\s\S]*?<\/style>/gi, "")
+      .replace(/<br\s*\/?\s*>/gi, "\n")
+      .replace(/<\/(p|div|h[1-6]|li)>/gi, "\n")
+      .replace(/<[^>]*>/g, ""))
+      .replace(/[ \t\u00A0]+/g, " ")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+  }
+
+  // The reader hands the app an HTML fragment (parseNovelHtmlToRows), so the
+  // body keeps its <p>/<strong> structure; only scripts/styles are removed.
+  function cleanChapterHtml(value) {
+    return String(value == null ? "" : value)
+      .replace(/<script[\s\S]*?<\/script>/gi, "")
+      .replace(/<style[\s\S]*?<\/style>/gi, "")
+      .trim();
+  }
+
+  function firstGroup(re, html) {
+    var m = String(html == null ? "" : html).match(re);
+    return m && m[1] !== undefined ? m[1] : "";
+  }
+
   async function fetchText(url, hdrs) {
     if (api.http) {
       var res = await api.http(url, { method: "GET", headers: hdrs || htmlHeaders });
       if (!res || !res.ok) throw new Error("HTTP " + (res ? res.status : 0) + " for " + url);
       return res.body || "";
     }
-    return (await api.fetchText(url, hdrs || htmlHeaders)) || "";
+    var text = await api.fetchText(url, hdrs || htmlHeaders);
+    if (!text) throw new Error("Empty response: " + url);
+    return text;
   }
 
   async function getJson(url) {
-    var text = await fetchText(url, headers);
-    return JSON.parse(text || "{}");
-  }
-
-  function stripHtml(value) {
-    return String(value || "")
-      .replace(/<br\s*\/?\s*>/gi, "\n")
-      .replace(/<\/p>/gi, "\n\n")
-      .replace(/<\/div>/gi, "\n")
-      .replace(/<script[\s\S]*?<\/script>/gi, "")
-      .replace(/<style[\s\S]*?<\/style>/gi, "")
-      .replace(/<[^>]*>/g, "")
-      .replace(/&nbsp;/g, " ")
-      .replace(/&amp;/g, "&")
-      .replace(/&quot;/g, "\"")
-      .replace(/&#39;/g, "'")
-      .replace(/[\u200B-\u200D\u2060-\u2064\uFEFF\u00AD\u2063]/g, "")
-      .replace(/[ \t]+/g, " ")
-      .replace(/\n{3,}/g, "\n\n")
-      .trim();
-  }
-
-  function slugFromUrl(url) {
-    var m = String(url || "").match(/\/series\/([^\/?#]+)/);
-    return m ? m[1] : "";
+    return JSON.parse(await fetchText(url, headers) || "{}");
   }
 
   function toNovel(item) {
     item = item || {};
-    var title = String(item.title || "").trim();
+    var title = clean(decodeEntities(item.title));
     if (!title) return null;
-    var slug = String(item.slug || "").trim();
-    if (!slug) return null;
+    var detailUrl = abs(item.url || (item.slug ? baseUrl + "/series/" + item.slug + "/" : ""));
+    if (!detailUrl) return null;
     return {
       title: title,
       coverUrl: abs(item.cover_url || ""),
-      detailUrl: baseUrl + "/series/" + slug + "/",
+      detailUrl: detailUrl,
       contentType: "novel"
     };
   }
 
-  async function listDiscoverRaw(params, page) {
-    var url = apiBase + "/discover";
+  function cardsOf(items) {
+    var out = [];
+    for (var i = 0; i < (items || []).length; i++) {
+      var card = toNovel(items[i]);
+      if (card) out.push(card);
+    }
+    return out;
+  }
+
+  // The discover cursor is opaque and strictly sequential: page N is only
+  // reachable by following meta.next_cursor from page 1 (a numeric offset
+  // answer is 400 invalid_cursor). Cursors are cached per query so load-more
+  // continues the walk instead of restarting it; a repeated or stale page
+  // number restarts (pull-to-refresh always asks for page 1 again).
+  var cursorState = {};
+
+  function discoverUrl(params, cursor) {
     var qs = [];
-    if (params) {
-      for (var k in params) {
-        if (params[k] !== null && params[k] !== undefined && params[k] !== "") {
-          qs.push(encodeURIComponent(k) + "=" + encodeURIComponent(String(params[k])));
+    for (var k in params) {
+      if (params[k] !== null && params[k] !== undefined && params[k] !== "") {
+        qs.push(encodeURIComponent(k) + "=" + encodeURIComponent(String(params[k])));
+      }
+    }
+    if (cursor) qs.push("cursor=" + encodeURIComponent(cursor));
+    var url = apiBase + "/discover";
+    if (qs.length) url += "?" + qs.join("&");
+    return url;
+  }
+
+  async function discoverPage(key, params, page) {
+    if (!page || page < 1) page = 1;
+    var st = cursorState[key];
+    if (!st || page <= st.pages) st = { cursor: null, pages: 0 };
+    var items = [];
+    while (st.pages < page) {
+      if (st.pages > 0 && !st.cursor) break; // no next_cursor: catalog ended
+      var json = await getJson(discoverUrl(params, st.cursor));
+      var meta = (json && json.meta) || {};
+      st.pages++;
+      st.cursor = meta.next_cursor || null;
+      if (st.pages === page) items = (json && json.data) || [];
+    }
+    cursorState[key] = st;
+    return items;
+  }
+
+  // Genre filtering has no server-side support (discover ignores genre
+  // params), so the catalog is scanned page by page and matched client side.
+  var filterState = {};
+
+  async function filteredCards(genre, page) {
+    var st = filterState[genre] || { items: [], pages: 0, seen: {} };
+    var want = page * 30;
+    while (st.items.length < want && st.pages < FILTER_SCAN_PAGES) {
+      var items = await discoverPage("filter:" + genre, {}, st.pages + 1);
+      if (!items.length) break;
+      st.pages++;
+      for (var i = 0; i < items.length; i++) {
+        var gs = (items[i] && items[i].genres) || [];
+        var keep = false;
+        for (var g = 0; g < gs.length; g++) {
+          if (clean(gs[g] && gs[g].name) === genre) { keep = true; break; }
+        }
+        if (!keep) continue;
+        var card = toNovel(items[i]);
+        if (card && !st.seen[card.detailUrl]) {
+          st.seen[card.detailUrl] = true;
+          st.items.push(card);
         }
       }
     }
-    if (page && page > 1) qs.push("cursor=" + ((page - 1) * PAGE_SIZE));
-    if (qs.length) url += "?" + qs.join("&");
-    var json = await getJson(url);
-    return (json && json.data) || [];
+    filterState[genre] = st;
+    var start = (page - 1) * 30;
+    return st.items.slice(start, start + 30);
   }
 
-  async function listDiscover(params, page) {
-    var items = await listDiscoverRaw(params, page);
+  function mapStatus(value) {
+    var v = clean(value);
+    if (!v) return "";
+    if (/^ongoing$/i.test(v)) return "مستمرة";
+    if (/^(completed|complete)$/i.test(v)) return "مكتملة";
+    return v;
+  }
+
+  // Series page chapter rows: <li data-kol-chapter-row data-chapter-id="...">
+  // with the number, title, volume, views and date inline.
+  function parseChapterRows(html) {
     var out = [];
-    for (var i = 0; i < items.length; i++) {
-      var n = toNovel(items[i]);
-      if (n) out.push(n);
-    }
-    return out;
-  }
-
-  function seriesIdFromHtml(pageHtml) {
-    var m = String(pageHtml || "").match(/chapterAjaxView\((\d+)/);
-    return m ? m[1] : "";
-  }
-
-  function genreNamesOf(detail) {
-    var out = [];
-    var gs = (detail && detail.genres) || [];
-    for (var i = 0; i < gs.length; i++) {
-      var g = gs[i] || {};
-      var name = String(g.name || "").trim();
-      if (name) out.push(name);
-    }
-    return out;
-  }
-
-  async function parseChaptersFromHtml(pageHtml) {
-    var items = await api.cssAll(pageHtml, ".eplister li[data-id]");
-    var out = [];
-    var seen = {};
-    var lastNum = 0;
-    for (var i = 0; i < items.length; i++) {
-      var it = items[i] || {};
-      var attrs = it.attrs || {};
-      var cid = String(attrs["data-id"] || "").trim();
-      if (!cid || seen[cid]) continue;
-      var inner = it.html || "";
-      var numText = stripHtml(await api.cssText(inner, ".epl-num") || "");
-      var nm = numText.match(/(\d+)/);
-      var num = nm ? parseInt(nm[1], 10) : 0;
-      if (!num || isNaN(num)) {
-        if (lastNum > 1) num = lastNum - 1;
-        else continue;
+    var re = /<li\b[^>]*data-kol-chapter-row[^>]*>[\s\S]*?<\/li>/g;
+    var m;
+    while ((m = re.exec(String(html == null ? "" : html)))) {
+      var row = m[0];
+      var id = firstGroup(/data-chapter-id="(\d+)"/, row) || firstGroup(/data-ID="(\d+)"/, row);
+      if (!id) continue;
+      var url = abs(firstGroup(/<a[^>]+href="([^"]+)"/, row));
+      if (!url) continue;
+      var number = clean(decodeEntities(firstGroup(/data-kol-chapter-number="([^"]*)"/, row)));
+      if (!number) number = clean(decodeEntities(firstGroup(/kol-series-chapter__numeral[^>]*title="([^"]*)"/, row)));
+      if (!number) {
+        var sr = row.match(/فصل\s*(\d+)/);
+        number = sr ? sr[1] : "";
       }
-      lastNum = num;
-      seen[cid] = true;
-      var title = stripHtml(await api.cssText(inner, ".epl-title") || "");
-      if (!title) title = "الفصل " + num;
-      var date = stripHtml(await api.cssText(inner, ".epl-date") || "");
+      var title = clean(stripHtml(firstGroup(/<span[^>]*data-kol-chapter-title[^>]*>([\s\S]*?)<\/span>/, row)));
+      if (!title) title = number ? "الفصل " + number : "";
+      var views = parseInt(clean(decodeEntities(firstGroup(/kol-series-chapter__views-count[^>]*>([\s\S]*?)<\/span>/, row))).replace(/[^\d]/g, ""), 10);
+      var date = clean(decodeEntities(firstGroup(/<time[^>]*>([\s\S]*?)<\/time>/, row))) ||
+        clean(firstGroup(/<time[^>]+datetime="([^"]+)"/, row));
       out.push({
-        number: num,
+        number: number,
         title: title,
-        views: 0,
-        url: apiBase + "/reader/" + cid,
+        views: isNaN(views) ? 0 : views,
+        url: url,
         isLocked: false,
         date: date
       });
     }
-    out.sort(function (a, b) { return b.number - a.number; });
     return out;
+  }
+
+  function ajaxUrl(nonce, seriesId, page) {
+    return baseUrl + "/wp-admin/admin-ajax.php?action=kol_series_volume_chapters" +
+      "&nonce=" + encodeURIComponent(nonce) +
+      "&series_id=" + encodeURIComponent(seriesId) +
+      "&volume=__kol_all__&page=" + page +
+      "&anchor_id=0&search=&order=newest&translators=1";
+  }
+
+  async function chapterPageHtml(nonce, seriesId, seriesUrl, page) {
+    if (nonce && seriesId) {
+      return ((((await getJson(ajaxUrl(nonce, seriesId, page))) || {}).data) || {}).html || "";
+    }
+    return await fetchText(seriesUrl + (seriesUrl.indexOf("?") === -1 ? "?" : "&") +
+      "chapter_volume=__kol_all__&chapter_order=newest&chapter_page=" + page, htmlHeaders);
+  }
+
+  // Page 1 is already in the series HTML; the rest comes from the chapter
+  // AJAX index (24 rows per page) or, without a nonce, from the same
+  // ?chapter_page= pagination the site's own links use.
+  async function getChapterList(seriesUrl, html) {
+    var rows = parseChapterRows(html);
+    var seriesId = firstGroup(/data-post-id="(\d+)"/, html) || firstGroup(/data-kol-series-id="(\d+)"/, html);
+    var nonce = firstGroup(/data-kol-volume-nonce="([^"]+)"/, html);
+    var pages = parseInt(firstGroup(/<details[^>]*data-kol-chapter-volume="__kol_all__"[^>]*data-kol-volume-pages="(\d+)"/, html), 10);
+
+    if (isNaN(pages) && nonce && seriesId) {
+      var probe = ((await getJson(ajaxUrl(nonce, seriesId, 1))) || {}).data || {};
+      pages = parseInt(probe.pages, 10) || 1;
+      if (!rows.length) rows = parseChapterRows(probe.html || "");
+    }
+    if (isNaN(pages) || pages < 1) pages = 1;
+
+    // Small parallel batches: a 700-chapter series is 30 pages and one
+    // runtime invoke is capped at 35s, so serial fetching would time out.
+    var CHUNK = 5;
+    for (var start = 2; start <= pages; start += CHUNK) {
+      var batch = [];
+      for (var p = start; p <= pages && p < start + CHUNK; p++) batch.push(p);
+      var pageHtmls = await Promise.all(batch.map(function (n) {
+        return chapterPageHtml(nonce, seriesId, seriesUrl, n);
+      }));
+      for (var bi = 0; bi < pageHtmls.length; bi++) {
+        rows = rows.concat(parseChapterRows(pageHtmls[bi]));
+      }
+    }
+
+    var seen = {};
+    var out = [];
+    for (var i = 0; i < rows.length; i++) {
+      if (seen[rows[i].url]) continue;
+      seen[rows[i].url] = true;
+      out.push(rows[i]);
+    }
+    out.sort(function (a, b) { return (parseInt(b.number, 10) || 0) - (parseInt(a.number, 10) || 0); });
+    return out;
+  }
+
+  function chapterIdFromUrl(url) {
+    var path = String(url == null ? "" : url).split(/[?#]/)[0];
+    var m = path.match(/(\d{2,})\/?$/);
+    return m ? m[1] : "";
+  }
+
+  // The reader entry title is "<novel> <number>"; the real chapter heading is
+  // the first block of the body ("الفصل 107: <title>").
+  function chapterTitleOf(html) {
+    var m = String(html == null ? "" : html).match(/<(p|h[1-6])\b[^>]*>([\s\S]*?)<\/\1>/);
+    if (!m) return "";
+    var head = clean(stripHtml(m[2]));
+    var t = head.match(/^الفصل\s*\d+\s*[:：]\s*(.+)$/);
+    return t ? clean(t[1]) : "";
   }
 
   return {
@@ -167,115 +313,73 @@ function createSource(api, config) {
 
     async getHomepageManga(args) {
       var page = (args && args.page) || 1;
-      if (page < 1) page = 1;
-      try {
-        return await listDiscover(null, page);
-      } catch (e) {
-        return [];
-      }
+      return cardsOf(await discoverPage("home", {}, page));
     },
 
     async search(args) {
-      var q = ((args && args.query) || "").trim();
+      var q = clean((args && args.query) || "");
       if (!q) return [];
       var page = (args && args.page) || 1;
-      if (page < 1) page = 1;
-      try {
-        return await listDiscover({ search: q }, page);
-      } catch (e) {
-        return [];
-      }
+      return cardsOf(await discoverPage("q:" + q, { q: q }, page));
     },
 
     async getFilteredManga(args) {
-      var genre = ((args && args.genre) || "").trim();
+      var genre = clean((args && args.genre) || "");
       var page = (args && args.page) || 1;
-      if (page < 1) page = 1;
-      if (!genre) {
-        try {
-          return await listDiscover(null, page);
-        } catch (e) {
-          return [];
-        }
-      }
-      try {
-        var collected = [];
-        var seen = {};
-        var p = 1;
-        while (collected.length < 30 && p <= FILTER_SCAN_PAGES) {
-          var items = await listDiscoverRaw(null, p);
-          if (!items.length) break;
-          for (var i = 0; i < items.length; i++) {
-            var gs = (items[i] && items[i].genres) || [];
-            var keep = false;
-            for (var g = 0; g < gs.length; g++) {
-              var gname = String((gs[g] && gs[g].name) || "").trim();
-              if (gname && gname === genre) { keep = true; break; }
-            }
-            if (!keep) continue;
-            var card = toNovel(items[i]);
-            if (card && !seen[card.detailUrl]) {
-              seen[card.detailUrl] = true;
-              collected.push(card);
-              if (collected.length >= 30) break;
-            }
-          }
-          p++;
-        }
-        var start = (page - 1) * 30;
-        return collected.slice(start, start + 30);
-      } catch (e) {
-        return [];
-      }
+      if (!genre) return cardsOf(await discoverPage("home", {}, page));
+      return filteredCards(genre, page);
     },
 
     async getMangaDetails(args) {
       var url = abs((args && args.url) || "");
-      var slug = slugFromUrl(url);
-      if (!slug) throw new Error("bad novel url");
-      var pageHtml = await fetchText(url);
-      var sid = seriesIdFromHtml(pageHtml);
-      var title = stripHtml(await api.cssText(pageHtml, "h1.entry-title") || "");
-      if (!title) title = stripHtml(await api.cssText(pageHtml, "h1") || "");
-      var cover = abs(await api.cssAttr(pageHtml, ".bsx img", "src") ||
-        await api.cssAttr(pageHtml, "meta[property='og:image']", "content") || "");
-      var descriptions = [];
-      try {
-        var blocks = await api.cssListHtml(pageHtml, ".sersys.entry-content");
-        for (var bi = 0; bi < blocks.length; bi++) {
-          var bt = stripHtml(blocks[bi] || "");
-          if (bt && bt.length > 50) descriptions.push(bt);
-        }
-      } catch (e) {}
-      var htmlDesc = "";
-      for (var di = 0; di < descriptions.length; di++) {
-        if (descriptions[di].length > htmlDesc.length) htmlDesc = descriptions[di];
-      }
-      var description = htmlDesc;
-      if (!description) {
-        description = stripHtml(await api.cssAttr(pageHtml, "meta[property='og:description']", "content") || "");
-      }
-      var genres = [];
-      var detail = null;
-      if (sid) {
+      if (!url) throw new Error("missing novel url");
+      var html = await fetchText(url, htmlHeaders);
+      var seriesId = firstGroup(/data-post-id="(\d+)"/, html) || firstGroup(/data-kol-series-id="(\d+)"/, html);
+      var meta = null;
+      if (seriesId) {
         try {
-          detail = await getJson(apiBase + "/titles/" + sid);
-          genres = genreNamesOf(detail && detail.data);
-          var dt = stripHtml(String((detail.data && detail.data.title) || ""));
-          if (dt && !title) title = dt;
-          var dc = abs((detail.data && detail.data.cover_url) || "");
-          if (dc && !cover) cover = dc;
-          var dd = stripHtml(String((detail.data && detail.data.description) || ""));
-          if (dd && dd.length > description.length) description = dd;
-        } catch (e) {}
+          meta = ((await getJson(apiBase + "/titles/" + seriesId)) || {}).data || null;
+        } catch (e) {
+          meta = null;
+        }
       }
-      if (!title) title = slug;
-      var chapters = await parseChaptersFromHtml(pageHtml);
-      var total = chapters.length;
-      if (detail && detail.data && detail.data.chapter_count) {
-        var tc = parseInt(detail.data.chapter_count, 10);
-        if (!isNaN(tc) && tc > total) total = tc;
+
+      var title = clean(stripHtml(firstGroup(/<h1[^>]*kol-series-dossier__title[^>]*>([\s\S]*?)<\/h1>/, html)));
+      if (!title && meta) title = clean(meta.title);
+
+      var cover = abs(firstGroup(/<div[^>]*kol-series-dossier__cover[^>]*>[\s\S]*?<img[^>]*src="([^"]+)"/, html));
+      if (!cover && meta) cover = abs(meta.cover_url);
+      if (!cover) cover = abs(firstGroup(/<meta[^>]+property="og:image"[^>]+content="([^"]+)"/, html));
+
+      var description = meta ? clean(stripHtml(meta.description)) : "";
+      if (!description) {
+        description = stripHtml(firstGroup(/<div[^>]*data-kol-synopsis-body[^>]*>([\s\S]*?)<\/div>/, html));
       }
+
+      var genres = [];
+      if (meta && meta.genres) {
+        for (var gi = 0; gi < meta.genres.length; gi++) {
+          var gname = clean(meta.genres[gi] && meta.genres[gi].name);
+          if (gname && genres.indexOf(gname) === -1) genres.push(gname);
+        }
+      }
+      if (!genres.length) {
+        var gre = /<a[^>]+href="[^"]*\/genre\/[^"]*"[^>]*>([\s\S]*?)<\/a>/g;
+        var gm;
+        while ((gm = gre.exec(html))) {
+          var gtext = clean(stripHtml(gm[1]));
+          if (gtext && genres.indexOf(gtext) === -1) genres.push(gtext);
+        }
+      }
+
+      var status = mapStatus(meta ? meta.status : "");
+      if (!status) {
+        status = clean(stripHtml(firstGroup(/<dt[^>]*>\s*الحالة\s*<\/dt>\s*<dd[^>]*>([\s\S]*?)<\/dd>/, html)));
+      }
+      var year = meta ? clean(meta.year) : "";
+
+      var chapters = await getChapterList(url, html);
+      var declared = meta ? parseInt(meta.chapter_count, 10) : 0;
       return {
         title: title,
         coverUrl: cover,
@@ -283,42 +387,46 @@ function createSource(api, config) {
         genres: genres,
         chapters: chapters,
         originalUrl: url,
-        hasMoreChapters: total > chapters.length,
-        lastFetchedPage: chapters.length,
+        hasMoreChapters: !isNaN(declared) && declared > chapters.length,
+        lastFetchedPage: 1,
+        year: year,
+        status: status,
         contentType: "novel"
       };
     },
 
-    async fetchMoreChapters(args) {
-      return null;
-    },
+    async fetchMoreChapters() { return null; },
 
-    async getChapterPages(args) {
-      return [];
-    },
+    async getChapterPages() { return []; },
 
     async getChapterContent(args) {
       var url = abs((args && args.url) || "");
-      var m = String(url).match(/\/reader\/(\d+)/);
-      if (!m || !m[1]) return { kind: "text", chapterTitle: "", textContent: "" };
+      var chapterId = chapterIdFromUrl(url);
+      if (!chapterId) throw new Error("bad chapter url: " + url);
+
+      var content = "";
       try {
-        var json = await getJson(apiBase + "/reader/" + m[1]);
-        var entry = (json && json.data && json.data.entry) || {};
-        var chapterTitle = stripHtml(entry.title || "");
-        var textContent = stripHtml(entry.content || "");
-        return { kind: "text", chapterTitle: chapterTitle, textContent: textContent };
+        var entry = (((await getJson(apiBase + "/reader/" + chapterId)) || {}).data || {}).entry || {};
+        content = cleanChapterHtml(entry.content || "");
       } catch (e) {
-        return { kind: "text", chapterTitle: "", textContent: "" };
+        content = "";
       }
+      if (!stripHtml(content)) {
+        // Reader API empty or unavailable: read the chapter page body instead.
+        var pageHtml = await fetchText(url, htmlHeaders);
+        content = cleanChapterHtml(await api.cssHtml(pageHtml, "#kol_content"));
+      }
+      if (!stripHtml(content)) return { kind: "text", chapterTitle: "", textContent: "" };
+
+      return { kind: "text", chapterTitle: chapterTitleOf(content), textContent: content };
     },
 
     async getGenresAndTypes() {
       return { genres: GENRES, types: ["novel"] };
     },
 
-    getImageHeaders(args) {
+    getImageHeaders() {
       return {
-        "User-Agent": userAgent,
         "Referer": baseUrl + "/",
         "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
         "Accept-Language": "ar,en-US;q=0.9,en;q=0.8"

@@ -1,10 +1,10 @@
 {
-  "version": "1.70.6",
+  "version": "1.70.7",
   "schema_version": 3,
   "runtime_api_version": "1.0",
-  "manifest_version": "2026.12.20.4",
+  "manifest_version": "2026.12.21.1",
   "generated_at": "2026-09-04T14:30:00Z",
-  "last_updated": "2026-12-20T00:00:00Z",
+  "last_updated": "2026-12-21T00:00:00Z",
   "sid_policy": "Stable 3-digit numeric source id (101-999). Assigned once, NEVER changed, NEVER reused after removal. Use for favorites/history/settings keys in app & server.",
   "min_app_version": "1.4.0",
   "repository": {
@@ -2373,7 +2373,7 @@
       "id": "kolnovel",
       "sid": 142,
       "name": "KolNovel",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "enabled": true,
       "status": "beta",
       "base_url": "https://kolnovel.com",
@@ -2382,14 +2382,13 @@
       "requires_cf": false,
       "image_referer": "https://kolnovel.com/",
       "headers": {
-        "User-Agent": "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
         "Accept": "application/json, text/plain, */*",
         "Accept-Language": "ar,en-US;q=0.9,en;q=0.8",
         "Referer": "https://kolnovel.com/"
       },
       "script": {
         "url": "sources/kolnovel/source.js",
-        "sha256": "23ea91d9bbd0386f21c568a97ad6152a36dc5fc4ce47c06e74b612584e020ab8",
+        "sha256": "7dd8b53cda5764b0161a3f3896f3a68b5a3f43f074e0ef487321de36c49f6521",
         "entry": "createSource"
       },
       "capabilities": {
@@ -2410,8 +2409,8 @@
         "language": "ar",
         "adult": false,
         "author": "HunterToon Team",
-        "description": "KolNovel - Arabic novels source (WordPress + app/v2 REST). Cursor-paginated discover lists/search, SSR eplister chapters with gap-fill, text chapters via reader API.",
-        "changelog": "v1.0.0: initial JS source - discover lists/search/filters, eplister chapters desc, text reader.",
+        "description": "KolNovel - Arabic novels source (WordPress starless theme + app/v2 REST). Cursor-paginated discover lists/search, SSR + AJAX chapter index, HTML text chapters via the reader API.",
+        "changelog": "v1.1.0: Rewrite for the new starless theme. Discover paging follows meta.next_cursor (numeric offsets are rejected), search uses q= (?search= is ignored), detail reads the SSR dossier + /titles/<id> (Arabic status/year, full cover, genres), chapters merge the SSR first page with the kol_series_volume_chapters AJAX index in parallel batches (?chapter_page= fallback without a nonce), and chapters return the reader API HTML body with the chapter heading as title; removed the hardcoded User-Agent so the app fingerprint flows. v1.0.0: initial JS source - discover lists/search/filters, eplister chapters desc, text reader.",
         "ai_translation": false
       },
       "display": {

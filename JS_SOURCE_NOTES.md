@@ -658,3 +658,44 @@ Downloader rules:
     `رضا علاء`, year 2026, 2 chapters (`مالذي حصل` id 5870237 and `بدايتي` id
     5869897); chapter title `الفصل 2 من رواية سيف ثاندر - مالذي حصل`.
     Offline self-check: `tools/mknov/mknov_selfcheck.js`.
+- `kolnovel`
+  - Arabic novels site (`https://kolnovel.com`, sid 142),
+    `requiresCloudflare: false` (any UA is served; the app fingerprint is used
+    anyway). WordPress with the "starless" theme: the old v1.0.0 selectors
+    (`chapterAjaxView`, `.eplister`, `h1.entry-title`, `.bsx img`,
+    `.sersys.entry-content`) are all gone, so the source was rewritten.
+  - **Catalog**: `/wp-json/app/v2/discover` (40 items/page). Pagination is an
+    opaque cursor — `?cursor=40` is a 400 `invalid_cursor`, so page N is only
+    reachable by following `meta.next_cursor` from page 1 (cursors are cached
+    per query; a repeated page number restarts the walk). Search is `?q=<term>`
+    (`?search=` is silently ignored). Genre/status filters: `status=` and
+    `sort=` work, but genre params are ignored, so `getFilteredManga` scans up
+    to 5 discover pages and matches `genres[].name` client side.
+  - **Detail (v1.1.0)**: the series page carries `data-post-id`, the chapter
+    nonce and the SSR chapter rows; `/wp-json/app/v2/titles/<id>` supplies
+    title/cover/description/genres/`status` (`Ongoing` → `مستمرة`,
+    `Completed` → `مكتملة`)/year. The dossier cover `<img src>` is the full
+    size cover — `og:image` is the site logo, so it is only a last fallback.
+  - **Chapters (v1.1.0)**: page 1 is already in the series HTML; pages 2..N
+    come from `admin-ajax.php?action=kol_series_volume_chapters` with
+    `nonce` (`data-kol-volume-nonce`), `series_id` (`data-post-id`),
+    `volume=__kol_all__`, `page=N` (24 rows/page, `data.pages` total). Rows are
+    `<li data-kol-chapter-row data-chapter-id>` with
+    `data-kol-chapter-number`, `[data-kol-chapter-title]`,
+    `.kol-series-chapter__views-count` and `<time>`. Without a nonce the same
+    rows are reachable through `?chapter_page=N`. Remaining pages are fetched
+    in batches of 5 — a 700-chapter series is 30 pages and one runtime invoke
+    is capped at 35s (serial took 11s, batched 3.2s live).
+  - **Chapter text (v1.1.0)**: `/wp-json/app/v2/reader/<entryId>` returns
+    `data.entry.content` as the same HTML the chapter page renders in
+    `#kol_content` (verified byte-identical text), so the body is returned as
+    HTML for `parseNovelHtmlToRows` (paragraphs + bold kept). The entry title
+    is `<novel> <number>`, so the real chapter heading is taken from the first
+    body block (`الفصل 107: <title>` → `<title>`); an empty/unavailable reader
+    response falls back to scraping `#kol_content` from the chapter page.
+  - **No hardcoded fingerprint (v1.1.0)**: no `User-Agent` in the source or in
+    the manifest headers; `getImageHeaders` keeps only Referer/Accept.
+  - Live verification: `/series/kingdoms-bloodline/` = `سليل المملكة`, 702
+    chapters, status `مستمرة`, year 2016; chapter 310621 = 800 `<p>` / 32871
+    chars of clean Arabic. Offline self-check:
+    `tools/kolnovel/kolnovel_selfcheck.js`.
