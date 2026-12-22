@@ -1,10 +1,10 @@
 {
-  "version": "1.70.7",
+  "version": "1.70.8",
   "schema_version": 3,
   "runtime_api_version": "1.0",
-  "manifest_version": "2026.12.21.1",
+  "manifest_version": "2026.12.22.1",
   "generated_at": "2026-09-04T14:30:00Z",
-  "last_updated": "2026-12-21T00:00:00Z",
+  "last_updated": "2026-12-22T00:00:00Z",
   "sid_policy": "Stable 3-digit numeric source id (101-999). Assigned once, NEVER changed, NEVER reused after removal. Use for favorites/history/settings keys in app & server.",
   "min_app_version": "1.4.0",
   "repository": {
@@ -3730,6 +3730,61 @@
         },
         "in_filters": [
           "مانهوا"
+        ]
+      }
+    },
+    "reanime": {
+      "id": "reanime",
+      "sid": 166,
+      "name": "Re:ANIME (ري أنمي)",
+      "version": "1.0.0",
+      "enabled": true,
+      "status": "beta",
+      "base_url": "https://reanime.cz",
+      "website_url": "https://reanime.cz",
+      "icon_url": "https://www.google.com/s2/favicons?sz=64&domain=reanime.cz",
+      "requires_cf": false,
+      "image_referer": "https://reanime.cz/",
+      "headers": {
+        "Accept": "application/json, text/plain, */*",
+        "Accept-Language": "ar,en-US;q=0.9,en;q=0.8",
+        "Referer": "https://reanime.cz/"
+      },
+      "script": {
+        "url": "sources/reanime/source.js",
+        "sha256": "37FF30DAE8BF1E625D61991F86A6F640108CE354973C1C29C17A43B6408D6F12",
+        "entry": "createSource"
+      },
+      "capabilities": {
+        "content_types": [
+          "anime"
+        ],
+        "supports_search": true,
+        "supports_filters": true,
+        "supports_lazy_chapters": false,
+        "supports_download": false,
+        "requires_cloudflare": false
+      },
+      "compatibility": {
+        "min_app_version": "1.4.0",
+        "runtime_api_version": "1.0"
+      },
+      "metadata": {
+        "language": "en",
+        "adult": false,
+        "author": "HunterToon Team",
+        "description": "Re:ANIME (reanime.cz) - English-subbed/dubbed anime source backed by the site's public JSON APIs: latest-aired feed with cursor paging, search, 33 genre facets and format filters, full anime sheets and complete episode lists. Playback is embed-only: every flix server opens the site's /watch page (sub/dub/hardsub) because flixcloud refuses top-level navigation.",
+        "changelog": "v1.0.0: new source. Public JSON API (no Cloudflare, no login): /api/v1/home/latest-aired (opaque cursor), /api/v1/search (q, genre, format, facets), /api/v1/anime/<slug> + /episodes (all pages), /api/flix/<anilistId>/<ep> (mal or tmdb+season). Servers are emitted as /watch/<slug>?ep=N&lang=sub|dub&server=<name> embeds; resolveServer returns null. No hardcoded UA.",
+        "ai_translation": false
+      },
+      "display": {
+        "alias": "سيرفر 107",
+        "icon": {
+          "seed": 166,
+          "icon_name": "movie"
+        },
+        "in_filters": [
+          "أنمي"
         ]
       }
     }

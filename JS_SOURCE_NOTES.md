@@ -699,3 +699,44 @@ Downloader rules:
     chapters, status `مستمرة`, year 2016; chapter 310621 = 800 `<p>` / 32871
     chars of clean Arabic. Offline self-check:
     `tools/kolnovel/kolnovel_selfcheck.js`.
+- `reanime`
+  - English anime site (`https://reanime.cz`, sid 166), `requiresCloudflare:
+    false` (the public JSON API is served without a challenge; the app
+    fingerprint is used anyway). SvelteKit SSR for pages, JSON for data.
+  - **Catalog**: `/api/v1/home/latest-aired?limit=20` returns
+    `{data, has_more, next_cursor}`. The endpoint ignores `offset`, so pages
+    are an opaque cursor chain; the source caches `{cursor, nextCursor,
+    hasMore}` per page and walks/rebuilds the chain when the runtime is
+    recreated. Page 1 resets the chain (pull-to-refresh); `has_more: false`
+    ends it. Search is `/api/v1/search?q=<term>&limit=20&offset=N` and its
+    rows live under `results` (not `data`).
+  - **Taxonomy and filters (v1.0.0)**: `/api/v1/search?facets=true&limit=0`
+    exposes 33 genre keys and the `format` facets. Formats are canonicalised
+    and deduped to `TV, Movie, OVA, ONA, Special, TV Special, TV Short, Music,
+    PV, CM`; filters send one `genre=` and/or `format=` with limit/offset.
+    The live API is case-insensitive for formats (`Movie`/`MOVIE`), and a
+    bogus filter value returns an empty 200 list.
+  - **Detail**: `/api/v1/anime/<slug>` is a top-level anime object
+    (ids, title, HTML description, genres, format/status/season/year,
+    duration, cover, trailer, MAL/rating). Episodes come from
+    `/api/v1/anime/<slug>/episodes?limit=1000&offset=N`; page 1 carries
+    `total`/`totalPages`, and remaining pages are fetched in parallel (ONE
+    PIECE = 1180 episodes over 2 pages). Chapters are sorted descending,
+    filler flag/air date/thumbnail/duration kept, and dub-only episodes link
+    to `lang=dub`.
+  - **Playback is embed-only (v1.0.0)**: `/api/flix/<anilistId>/<ep>` returns
+    flixcloud `servers` (HD-1/HD-2 sub+dub, H-SUB hardsub). Flixcloud
+    `/e/...` rejects top-level navigation (`Sec-Fetch-Dest: document` → 404)
+    but works inside the site's own watch-page iframe, so each flix row is
+    emitted as an `EpisodeServer` embed URL:
+    `/watch/<slug>?ep=N&lang=sub|dub&server=<name>`. Verified with headless
+    Chrome against all six lang/server combinations (sub/dub × HD-1/HD-2/
+    H-SUB); `resolveServer` returns null and `getChapterContent` reports
+    `kind: "video"`.
+  - **No hardcoded fingerprint (v1.0.0)**: no `User-Agent` in the source or
+    the manifest headers; the app profile identity flows. `getImageHeaders`
+    keeps Referer/Accept/Accept-Language, `getVideoHeaders` Referer/Accept.
+  - Live verification: home pages 20 rows each, `naruto` search = 20 + 17,
+    facets = 33 genres / 10 formats, Solo Leveling = 12 episodes with 5
+    servers, Attack on Titan = 25 episodes, ONE PIECE = 1180. Offline
+    self-check: `tools/reanime/reanime_selfcheck.js`.
