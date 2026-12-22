@@ -4,8 +4,12 @@ function createSource(api, config) {
   hosts = hosts.filter(function (h, i) {
     return hosts.indexOf(h) === i;
   });
-  var userAgent = (config && config.user_agent) ||
-    "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36";
+  // No hardcoded UA/fingerprint: the app profile identity flows through.
+  var userAgent = (config && config.user_agent) || "";
+  function withUserAgent(headers) {
+    if (userAgent) headers["User-Agent"] = userAgent;
+    return headers;
+  }
 
   // The API signs every request with a token minted inside the site's own
   // secure-*.js module. Keep the module + working mirror on globalThis so a
@@ -75,15 +79,14 @@ function createSource(api, config) {
   }
 
   function requestHeaders(referer) {
-    return {
-      "User-Agent": userAgent,
+    return withUserAgent({
       "Accept": "application/json, text/plain, */*",
       "Accept-Language": "en-US,en;q=0.9",
       "X-Requested-With": "XMLHttpRequest",
       "X-Rt": "0",
       "Referer": referer || (state.base + "/browse"),
       "Origin": state.base
-    };
+    });
   }
 
   async function httpGet(url, headers) {
@@ -461,9 +464,89 @@ function createSource(api, config) {
   }
 
   // QuickJS builds without BigInt reject `0x1n` at parse time. The site's
-  // secure module only uses bigint for a cold number-to-string path, so a
-  // parse-time failure can be retried with the `n` suffix dropped. A syntax
-  // error is thrown before the eval runs, so the retry cannot double-execute.
+  // secure module only uses bigint for numeric increments guarded by
+  // typeof === "bigint", which cannot be reached without BigInt, so a failed
+  // parse is retried with literal `n` suffixes dropped. A blind regex also
+  // stripped "45n"/"0006n" inside the module's encoded payload strings and
+  // corrupted its VM bytecode (RangeError: Invalid array length), so the
+  // rewrite must skip string literals and comments.
+  function stripBigIntLiterals(code) {
+    var out = "";
+    var i = 0;
+    var len = code.length;
+    function isIdentChar(c) {
+      return /[A-Za-z0-9_$]/.test(c);
+    }
+    while (i < len) {
+      var ch = code.charAt(i);
+      var next = code.charAt(i + 1);
+      if (ch === '"' || ch === "'" || ch === "`") {
+        var quote = ch;
+        out += ch;
+        i++;
+        while (i < len) {
+          var c = code.charAt(i);
+          out += c;
+          i++;
+          if (c === "\\") {
+            if (i < len) {
+              out += code.charAt(i);
+              i++;
+            }
+          } else if (c === quote) {
+            break;
+          }
+        }
+        continue;
+      }
+      if (ch === "/" && next === "/") {
+        while (i < len && code.charAt(i) !== "\n" && code.charAt(i) !== "\r") {
+          out += code.charAt(i++);
+        }
+        continue;
+      }
+      if (ch === "/" && next === "*") {
+        out += "/*";
+        i += 2;
+        while (i < len && !(code.charAt(i) === "*" && code.charAt(i + 1) === "/")) {
+          out += code.charAt(i++);
+        }
+        if (i < len) {
+          out += "*/";
+          i += 2;
+        }
+        continue;
+      }
+      if (ch >= "0" && ch <= "9" && (i === 0 || !isIdentChar(code.charAt(i - 1)))) {
+        var start = i;
+        if (ch === "0" && (next === "x" || next === "X" || next === "b" || next === "B" || next === "o" || next === "O")) {
+          i += 2;
+          while (i < len && /[0-9a-fA-F_]/.test(code.charAt(i))) i++;
+        } else {
+          while (i < len && /[0-9_]/.test(code.charAt(i))) i++;
+          if (i < len && code.charAt(i) === "." && code.charAt(i + 1) >= "0" && code.charAt(i + 1) <= "9") {
+            i++;
+            while (i < len && /[0-9_]/.test(code.charAt(i))) i++;
+          }
+          if (i < len && (code.charAt(i) === "e" || code.charAt(i) === "E")) {
+            var j = i + 1;
+            if (j < len && (code.charAt(j) === "+" || code.charAt(j) === "-")) j++;
+            if (j < len && code.charAt(j) >= "0" && code.charAt(j) <= "9") {
+              i = j + 1;
+              while (i < len && /[0-9_]/.test(code.charAt(i))) i++;
+            }
+          }
+        }
+        out += code.slice(start, i);
+        if (i < len && code.charAt(i) === "n" && !isIdentChar(code.charAt(i + 1))) i++;
+        continue;
+      }
+      out += ch;
+      i++;
+    }
+    return out;
+  }
+
   function evalSecureModule(code) {
     try {
       evalInert(code);
@@ -471,7 +554,7 @@ function createSource(api, config) {
       var syntaxError = e instanceof SyntaxError ||
         /number literal|bigint|expected 'of' or 'in'/i.test(String(e && e.message));
       if (!syntaxError) throw e;
-      evalInert(String(code).replace(/(^|[^\w$.])((?:0[xX][0-9a-fA-F]+|\d+))n\b/g, "$1$2"));
+      evalInert(stripBigIntLiterals(String(code)));
     }
   }
 
@@ -484,21 +567,19 @@ function createSource(api, config) {
         var index = (state.hostIndex + attempt) % hosts.length;
         var host = hosts[index];
         try {
-          var home = await httpGet(host + "/", {
-            "User-Agent": userAgent,
+          var home = await httpGet(host + "/", withUserAgent({
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
             "Accept-Language": "en-US,en;q=0.9"
-          });
+          }));
           if (!home.ok || !home.body) throw new Error("homepage HTTP " + home.status);
           var html = String(home.body);
           var cfgMatch = html.match(/name="cfg"[^>]*content="([^"]+)"/i) || html.match(/content="([^"]+)"[^>]*name="cfg"/i);
           var scriptMatch = html.match(/\/assets\/build\/[^"']+?\/dist\/secure-[^"']+?\.js/i);
           if (!scriptMatch) throw new Error("secure module path missing");
-          var js = await httpGet(host + scriptMatch[0], {
-            "User-Agent": userAgent,
+          var js = await httpGet(host + scriptMatch[0], withUserAgent({
             "Accept": "*/*",
             "Referer": host + "/"
-          });
+          }));
           if (!js.ok || !js.body) throw new Error("secure module HTTP " + js.status);
           evalInert(secureShim(cfgMatch ? cfgMatch[1] : "", host));
           evalSecureModule(stripExport(String(js.body)));
@@ -737,14 +818,13 @@ function createSource(api, config) {
   }
 
   function imageHeaders() {
-    return {
-      "User-Agent": userAgent,
+    return withUserAgent({
       "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*;q=0.8",
       "Accept-Language": "en-US,en;q=0.9",
       // The CDN answers 403 to ANY non-empty Referer and 200 to one it
       // trims to nothing (absent, empty or whitespace only).
       "Referer": " "
-    };
+    });
   }
 
   async function probeImageHost(host, path) {

@@ -314,9 +314,20 @@ Downloader rules:
     `_` token and the response interceptor that decrypts the payload. The
     module arms an anti-tamper probe through `setTimeout`/`setInterval` at
     eval time, so both are made inert for the eval and restored afterwards.
-    The app's QuickJS build has no BigInt literals, so a parse failure retries
-    the eval with numeric `n` suffixes dropped (never on runtime errors; the
-    signing path never uses bigint values).
+    The app's QuickJS build rejects BigInt literals (`0x1n`), so a parse
+    failure retries the eval with numeric `n` suffixes dropped (never on
+    runtime errors). v1.0.5: that rewrite is a string/comment-aware scan; the
+    old blind regex also stripped `45n`/`0006n` inside the module's encoded
+    payload strings, corrupting its VM bytecode (`RangeError: Invalid array
+    length`) and leaving the list empty in the app. Verified in the app's
+    QuickJS runtime: home 28, details 100 chapters, chapter 140 pages.
+  - No hardcoded fingerprint (v1.0.5): no `User-Agent` in the source or
+    manifest headers; `config.user_agent` / the app profile identity flows
+    (when empty the header is omitted and the app injects its profile UA).
+    The secure-module browser shim keeps its non-UA fields because the module
+    reads `navigator.appCodeName` for its token salt. Offline self-check:
+    `tools/comix/comix_selfcheck.js` (BigInt rewrite keeps strings/comments,
+    no hardcoded UA). Live verification: `tools/comix/comix_live_test.js`.
   - Answers come in three shapes: plain JSON, a JSON envelope (`{"e":...}`,
     `x-enc: 2`) and a binary body (`x-enc: 3`) that is `deflate-raw`
     compressed. QuickJS has no `DecompressionStream`, so the source ships its

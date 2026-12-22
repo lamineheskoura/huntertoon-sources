@@ -1,8 +1,8 @@
 {
-  "version": "1.70.8",
+  "version": "1.70.9",
   "schema_version": 3,
   "runtime_api_version": "1.0",
-  "manifest_version": "2026.12.22.1",
+  "manifest_version": "2026.12.22.2",
   "generated_at": "2026-09-04T14:30:00Z",
   "last_updated": "2026-12-22T00:00:00Z",
   "sid_policy": "Stable 3-digit numeric source id (101-999). Assigned once, NEVER changed, NEVER reused after removal. Use for favorites/history/settings keys in app & server.",
@@ -3394,7 +3394,7 @@
       "id": "comix",
       "sid": 160,
       "name": "Comix EN",
-      "version": "1.0.4",
+      "version": "1.0.5",
       "enabled": true,
       "status": "beta",
       "base_url": "https://comix.st",
@@ -3403,7 +3403,6 @@
       "requires_cf": false,
       "image_referer": " ",
       "headers": {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
         "Accept": "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8",
         "Accept-Language": "en-US,en;q=0.9",
         "Referer": "https://comix.st/",
@@ -3411,7 +3410,7 @@
       },
       "script": {
         "url": "sources/comix/source.js",
-        "sha256": "80FC170AD4756A6341ADAB2B48B6D8D0BA5FE9A663AD6D79878660831C1F489F",
+        "sha256": "598011213F88D5113958009EAF09625AAA00379CD36211ECEA2D39D0C1E94A0A",
         "entry": "createSource"
       },
       "capabilities": {
@@ -3433,7 +3432,7 @@
         "adult": false,
         "author": "HunterToon Team",
         "description": "Comix - English manga/manhwa catalogue (comix.st, mirrors comix.li and comix.ws). The source drives the site API directly and signs every request with the token minted by the site own secure-*.js module, so no browser and no Cloudflare challenge are needed. SAFE titles only: every list, search and filter asks the API for content_rating=safe and each item is re-checked before it is returned. The deviant genres are excluded as well - Boys Love and Girls Love are not in the filter taxonomy, every request asks the API for genres_ex=[8,13], and a title carrying one of those genres is refused at the detail page.",
-        "changangelog": "v1.0.4: the reader images load again - the page image CDN serves every page from a pool of throwaway hosts (1xx.<something>.site) and the API hands out a random host per page, so a good share of the pages pointed at a host that times out and the app retried that dead URL forever (the chapter opened with holes that never filled). Every host serves every path, so the chapter is now moved onto one host that answers: the hosts are probed with a HEAD request (one probe per chapter, the winner is reused for the session) and the page URLs are rewritten onto it. Verified live: 244/244 page images answer 200 (before: 15-20 of 119 timed out per chapter). v1.0.3: the reader images load again - the page image CDN answers 403 to ANY non-empty Referer and 200 to one it trims to nothing (absent, empty or whitespace only), and the app cannot send an empty Referer (an empty image_referer falls back to the site URL, which the CDN rejects), so image_referer is a single space and getImageHeaders returns the same for page images. Verified live on the app's Dart stack: space referer => 200 image/webp, site referer => 403. v1.0.2: Boys Love (id 8) and Girls Love (id 13) are gone - from the filter taxonomy, from every list/search/filter request (genres_ex=[8,13], honoured server-side because list rows carry no genres) and from the detail page (a title carrying a blocked genre is refused). v1.0.1: fixed empty results on the app's QuickJS build - the site's secure-*.js uses BigInt literals, which that engine cannot parse, so a failed module parse is retried with the numeric n suffix dropped (only for syntax errors; the signing path never uses bigint values). v1.0.0: new source. Home/search/filters/details/chapters/reader over /api/v1. The secure module is fetched from the live homepage and evaluated in QuickJS with browser shims; binary (x-enc:3) answers are deflate-raw compressed, so the source ships its own inflate plus Blob/DecompressionStream/Response shims. Chapter lists are paged 100 at a time. Reader images must be fetched WITHOUT a Referer (the image CDN answers 403 to any non-empty one), so getImageHeaders returns an empty Referer for page images and the site referer only for covers.",
+        "changelog": "v1.0.5: fixed the empty manhwa list in the app's QuickJS build - the secure module's BigInt rewrite also stripped 45n/0006n inside its encoded payload strings, corrupting the module VM bytecode (RangeError: Invalid array length) and aborting secure init; numeric n suffixes are now dropped only outside strings/comments. Removed the hardcoded fallback User-Agent and the manifest User-Agent header so the app fingerprint/profile flows. v1.0.4: the reader images load again - the page image CDN serves every page from a pool of throwaway hosts (1xx.<something>.site) and the API hands out a random host per page, so a good share of the pages pointed at a host that times out and the app retried that dead URL forever (the chapter opened with holes that never filled). Every host serves every path, so the chapter is now moved onto one host that answers: the hosts are probed with a HEAD request (one probe per chapter, the winner is reused for the session) and the page URLs are rewritten onto it. Verified live: 244/244 page images answer 200 (before: 15-20 of 119 timed out per chapter). v1.0.3: the reader images load again - the page image CDN answers 403 to ANY non-empty Referer and 200 to one it trims to nothing (absent, empty or whitespace only), and the app cannot send an empty Referer (an empty image_referer falls back to the site URL, which the CDN rejects), so image_referer is a single space and getImageHeaders returns the same for page images. Verified live on the app's Dart stack: space referer => 200 image/webp, site referer => 403. v1.0.2: Boys Love (id 8) and Girls Love (id 13) are gone - from the filter taxonomy, from every list/search/filter request (genres_ex=[8,13], honoured server-side because list rows carry no genres) and from the detail page (a title carrying a blocked genre is refused). v1.0.1: fixed empty results on the app's QuickJS build - the site's secure-*.js uses BigInt literals, which that engine cannot parse, so a failed module parse is retried with the numeric n suffix dropped (only for syntax errors; the signing path never uses bigint values). v1.0.0: new source. Home/search/filters/details/chapters/reader over /api/v1. The secure module is fetched from the live homepage and evaluated in QuickJS with browser shims; binary (x-enc:3) answers are deflate-raw compressed, so the source ships its own inflate plus Blob/DecompressionStream/Response shims. Chapter lists are paged 100 at a time. Reader images must be fetched WITHOUT a Referer (the image CDN answers 403 to any non-empty one), so getImageHeaders returns an empty Referer for page images and the site referer only for covers.",
         "ai_translation": false
       },
       "display": {
