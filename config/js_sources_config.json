@@ -1,10 +1,10 @@
 {
-  "version": "1.70.9",
+  "version": "1.71.0",
   "schema_version": 3,
   "runtime_api_version": "1.0",
-  "manifest_version": "2026.12.22.2",
+  "manifest_version": "2026.12.23.1",
   "generated_at": "2026-09-04T14:30:00Z",
-  "last_updated": "2026-12-22T00:00:00Z",
+  "last_updated": "2026-12-23T00:00:00Z",
   "sid_policy": "Stable 3-digit numeric source id (101-999). Assigned once, NEVER changed, NEVER reused after removal. Use for favorites/history/settings keys in app & server.",
   "min_app_version": "1.4.0",
   "repository": {
@@ -1926,7 +1926,7 @@
       "id": "witanime",
       "sid": 134,
       "name": "ويت أنمي (WitAnime)",
-      "version": "1.4.7",
+      "version": "1.4.8",
       "enabled": true,
       "status": "beta",
       "base_url": "https://witanime.site",
@@ -1935,14 +1935,13 @@
       "requires_cf": true,
       "image_referer": "https://witanime.site/",
       "headers": {
-        "User-Agent": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
         "Accept-Language": "ar,en-US;q=0.9,en;q=0.8",
         "Referer": "https://witanime.site/"
       },
       "script": {
         "url": "sources/witanime/source.js",
-        "sha256": "6d3f9b00f2a6b10b2807e60c0768d1880fb49063c9005fb6b644f14963db47b2",
+        "sha256": "7ba706187f7c4f23f069350c6c386f9b9d9a48e8012d66945939f1fee465523e",
         "entry": "createSource"
       },
       "capabilities": {
@@ -1964,7 +1963,7 @@
         "adult": false,
         "author": "HunterToon Team",
         "description": "WitAnime - Arabic anime source on witanime.site (Laravel + Cloudflare). Latest-episodes homepage, card/movie details, full episode lists, and every stream player the site reports (FHD/HD/SD) with on-demand direct-mp4 extraction (ok/videa/mp4upload/4shared).",
-        "changelog": "v1.4.7: إصلاح سبب 404 في جلب السيرفرات: المصدر كان يرسل UA ثابتاً قديماً من config.headers بدلاً من config.user_agent المتوافق مع الجهاز الذي يمرره التطبيق. الموقع يرفض UA غير المطابق لبصمة الاتصال بـ404. تحقق حي بتشغيل المصدر الحقيقي على الموقع: 9 سيرفرات (mega/4shared/videa/hgcloud/mp4upload). كما يبقى عزل الجلسة على المضيف witanime.site. وإعادة المحاولة عند الرد الفارغ.",
+        "changelog": "v1.4.8: إصلاح 404 في جلب السيرفرات: الموقع يرفض POST /watch/.../sources برد 404 عندما تكون Sec-CH-UA مفقودة أو غير مطابقة لإصدار/platform الـUser-Agent. المصدر الآن يشتق UA من config.user_agent (بلا fallback ثابت) ويولّد Sec-CH-UA وSec-CH-UA-Mobile وSec-CH-UA-Platform تلقائياً بنفس منطق بصمة التطبيق ويرسلها مع الطلبات. أُزيل UA الثابت من المصدر وملف البيانات. تحقق حي: 9 سيرفرات. v1.4.7: إصلاح سبب 404 في جلب السيرفرات: المصدر كان يرسل UA ثابتاً قديماً من config.headers بدلاً من config.user_agent المتوافق مع الجهاز الذي يمرره التطبيق. الموقع يرفض UA غير المطابق لبصمة الاتصال بـ404. تحقق حي بتشغيل المصدر الحقيقي على الموقع: 9 سيرفرات (mega/4shared/videa/hgcloud/mp4upload). كما يبقى عزل الجلسة على المضيف witanime.site. وإعادة المحاولة عند الرد الفارغ.",
         "ai_translation": false
       },
       "display": {
@@ -1982,7 +1981,7 @@
       "id": "anime4up",
       "sid": 135,
       "name": "أنمي فور أب (Anime4up)",
-      "version": "1.3.6",
+      "version": "1.3.7",
       "enabled": true,
       "status": "beta",
       "base_url": "https://w1.anime4up.rest",
@@ -1991,14 +1990,13 @@
       "requires_cf": false,
       "image_referer": "https://w1.anime4up.rest/",
       "headers": {
-        "User-Agent": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
         "Accept-Language": "ar,en-US;q=0.9,en;q=0.8",
         "Referer": "https://w1.anime4up.rest/"
       },
       "script": {
         "url": "sources/anime4up/source.js",
-        "sha256": "72E92A75AAEA143FA8FBF5B157EF38ECDA4AABE88FEE1C0DE1D8C05988C62BBB",
+        "sha256": "719BD6C364DA2456A9301D639C7C922E5AAA8390D71A74BB98225665043E754C",
         "entry": "createSource"
       },
       "capabilities": {
@@ -2019,8 +2017,8 @@
         "language": "ar",
         "adult": false,
         "author": "HunterToon Team",
-        "description": "Anime4up - Arabic anime WordPress source (Anime4up v1.0 theme). Homepage cards, WP search, anime details with DOM episode list incl. load-more walk, direct data-watch servers (megamax/voe/videa/uqload/doodstream/mp4upload).",
-        "changelog": "v1.3.6: streamUrl quote-tolerant (double+single quotes; minified themes missed the master and nulled S1). v1.3.5: token/query survival (resolveUrl inherits base ?query for relative HLS variants; absolute keeps own) + S1 first-party in resolveServer allow-list (anime4up-s1/s2/s path match, rotation-proof). v1.3.4: vk tier zero-fetch honest embed (type=embed+reason vk-passthrough, no fetch/budget; resolveVk dormant-deprecated; ft 6 joins 8/10 honest path; costOrder/tierOf/sort untouched). v1.3.3: vk redirect-loop kill (resolveVk Referer now https://vkvideo.ru/ instead of baseUrl; Location resolves against request origin via resolveAgainst, no more baseUrl-joined 404 hop; makeAbsolute gains optional base, all 15 single-arg callers byte-identical). v1.3.2: resolveServer google/drive fix (drive passthrough, no blind dead) + tier99/s1tried/deadline/budget untried as embed+reason (no delete); bud(16)/deadline(12s) untouched. v1.3.1: honest embed broadcast (ok-no-resolver, vk-unresolved, tier-unresolved) + vk redirect fix + ok.ru in okHost; budgets/dead-lists untouched. v1.3.0: embed allow-list (drive/filemoon only), 4shared/drive/vidbem tiers, leak-proof emit filter.",
+        "description": "Anime4up - Arabic anime WordPress source (Anime4up v1.0 theme). Homepage cards, WP search, anime details with DOM episode list incl. load-more walk, and watch servers minted from the opaque data-watch ids via a4sl_media=1 POST (megamax/mega/vk/uqload/dood/vikingfile/mp4upload/S1-S2) with direct m3u8/S1-S2 extraction and honest embed passthrough.",
+        "changelog": "v1.3.7: إصلاح قائمة السيرفرات واستخراج البث: data-watch صارت معرّفات غير شفافة (64 hex) وليست روابط؛ الآن تُجلب روابط التشغيل بـ POST على صفحة الحلقة مع a4sl_media=1 وجسم ep=<episodeId>&kind=watch&id=<id>، وكل السيرفرات تُطلب بالتوازي (~0.7s بدل ~4.8s/فشل) على الأصل canonical. أُضيف استخراج مباشر لسيرفرات S1/S2 (master m3u8 والجودات) وuqload/dood/voe/videa/4shared/vidbem/filemoon/mp4upload مع تمرير embed صادق للبقية، وأُزيل UA الثابت (config.user_agent) وvk الميت. تحقق حي: 15 سيرفراً واستخراج S1/S2 بالجودات. v1.3.6: streamUrl quote-tolerant (double+single quotes; minified themes missed the master and nulled S1). v1.3.5: token/query survival (resolveUrl inherits base ?query for relative HLS variants; absolute keeps own) + S1 first-party in resolveServer allow-list (anime4up-s1/s2/s path match, rotation-proof). v1.3.4: vk tier zero-fetch honest embed (type=embed+reason vk-passthrough, no fetch/budget; resolveVk dormant-deprecated; ft 6 joins 8/10 honest path; costOrder/tierOf/sort untouched). v1.3.3: vk redirect-loop kill (resolveVk Referer now https://vkvideo.ru/ instead of baseUrl; Location resolves against request origin via resolveAgainst, no more baseUrl-joined 404 hop; makeAbsolute gains optional base, all 15 single-arg callers byte-identical). v1.3.2: resolveServer google/drive fix (drive passthrough, no blind dead) + tier99/s1tried/deadline/budget untried as embed+reason (no delete); bud(16)/deadline(12s) untouched. v1.3.1: honest embed broadcast (ok-no-resolver, vk-unresolved, tier-unresolved) + vk redirect fix + ok.ru in okHost; budgets/dead-lists untouched. v1.3.0: embed allow-list (drive/filemoon only), 4shared/drive/vidbem tiers, leak-proof emit filter.",
         "ai_translation": false
       },
       "display": {
@@ -2038,7 +2036,7 @@
       "id": "animeslayer",
       "sid": 136,
       "name": "أنمي سلاير (AnimeSlayer)",
-      "version": "1.3.8",
+      "version": "1.3.9",
       "enabled": true,
       "status": "beta",
       "base_url": "https://anslayer.com/anime/public",
@@ -2047,14 +2045,13 @@
       "requires_cf": false,
       "image_referer": "https://anslayer.com/",
       "headers": {
-        "User-Agent": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
         "Accept": "application/json, text/plain, */*",
         "Accept-Language": "ar,en-US;q=0.9,en;q=0.8",
         "Referer": "https://anslayer.com/"
       },
       "script": {
         "url": "sources/animeslayer/source.js",
-        "sha256": "a1a18d94b634aa824be73be4801e2ffbe9fae8671f2a8f88342f0761c135d718",
+        "sha256": "67729d6892dd85203c1960aba8aa9af2cc38f465fde9783d3cf16cc738054f58",
         "entry": "createSource"
       },
       "capabilities": {
@@ -2075,8 +2072,8 @@
         "language": "ar",
         "adult": false,
         "author": "HunterToon Team",
-        "description": "AnimeSlayer - Arabic anime source on anslayer.com public JSON API. Lists, search, details, episodes, native direct-mp4 servers plus drive passthrough.",
-        "changelog": "v1.3.8: إصلاح اختفاء سيرفرات المشاهدة عند فشل رابط الفيديو المباشر: استخراج /get_video قد يرد status 500 أو content-type HTML، فكان السيرفر يُحذف بالكامل. الآن يُحتفظ بالـembed الأصلي ليعالجه مستخرج التطبيق، بدلاً من إسقاطه. تحقق حي: 4 سيرفرات محفوظة منها streamtape + resolveServer.",
+        "description": "AnimeSlayer - Arabic anime source on anslayer.com public JSON API. Lists, search, details, episodes; muilt links expand via the official f2 mirror in ~0.15s, servers are listed as embeds and resolved on demand (mediafire/mixdrop/streamtape/drive direct, honest embed passthrough otherwise).",
+        "changelog": "v1.3.9: إصلاح بطء/اختفاء سيرفرات المشاهدة: كان fetchMuiltLinks يجرّب مرآة a-reslayer.com (~10s لكل محاولة) قبل المرآة الرسمية /la/public/api/f2 (~0.15s)، فتضيع مهلة العرض (10s) وتُعرض السيرفرات كـdeadline_untried. الآن تُستخدم المرآة الرسمية مباشرة، ولا تُجلب صفحات المضيفات أثناء فتح القائمة (الاستخراج عند الضغط في resolveServer)، مع تمرير embed صادق للمضيفات غير المدعومة مباشرة. أُزيل UA الثابت وFIREFOX_MOBILE ويُشتق UA من config.user_agent. إصلاح تصنيف mediafire كـmp4 وهمي عندما يحتوي الرابط على .mp4/file. تحقق حي: 6 سيرفرات في ~0.16s و3 سيرفرات لـ muilt في ~0.19s. v1.3.8: إصلاح اختفاء سيرفرات المشاهدة عند فشل رابط الفيديو المباشر: استخراج /get_video قد يرد status 500 أو content-type HTML، فكان السيرفر يُحذف بالكامل. الآن يُحتفظ بالـembed الأصلي ليعالجه مستخرج التطبيق، بدلاً من إسقاطه. تحقق حي: 4 سيرفرات محفوظة منها streamtape + resolveServer.",
         "ai_translation": false
       },
       "display": {

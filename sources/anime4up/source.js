@@ -2,10 +2,10 @@ function createSource(api, config) {
   var baseUrl = ((config && config.base_url) || "https://w1.anime4up.rest").replace(/\/+$/, "");
   var configHeaders = (config && config.headers) || {};
   var userAgent =
+    (config && config.user_agent) ||
     configHeaders["User-Agent"] ||
-    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36";
+    "";
   var lastPageUrl = baseUrl + "/";
-  const vkReferer = "https://vkvideo.ru/";
 
   var defaultHeaders = {
     "User-Agent": userAgent,
@@ -895,58 +895,6 @@ function createSource(api, config) {
     }
   }
 
-  // DEPRECATED v1.3.4: dormant — vk tier is zero-fetch honest embed; do not call resolveVk.
-  async function resolveVk(embedUrl, bud) {
-    try {
-      if (!budDec(bud)) return null;
-      const vkLiveReferer = vkReferer;
-      var vkFinalUrl = embedUrl;
-      var vkPrefetched = "";
-      try {
-        if (api.http) {
-          const vkInitRes = await api.http(embedUrl, { method: "GET", headers: mergeHeaders(defaultHeaders, { "Referer": vkLiveReferer }) });
-          if (vkInitRes) {
-            const vkInitHeaders = vkInitRes.headers || {};
-            var vkLoc = "";
-            for (const vkHk in vkInitHeaders) {
-              if (String(vkHk).toLowerCase() === "location") vkLoc = vkInitHeaders[vkHk];
-            }
-            if (vkLoc) {
-              vkFinalUrl = resolveAgainst(embedUrl, String(vkLoc));
-            } else if (vkInitRes.body) {
-              vkPrefetched = vkInitRes.body;
-            }
-          }
-        }
-      } catch (e) {}
-      if (!vkPrefetched || vkPrefetched.indexOf("mp4_") === -1) {
-        if (vkFinalUrl !== embedUrl && !budDec(bud)) return null;
-        vkPrefetched = await fetchHtml(vkFinalUrl, { "Referer": vkLiveReferer });
-      }
-      var html = vkPrefetched;
-      var re = /mp4_(\d+)"\s*:\s*"(https:[^"]+)"/g, m;
-      var cands = [];
-      while ((m = re.exec(html)) !== null) {
-        var u = m[2].split("\\").join("");
-        if (u.indexOf("http") === 0) cands.push({ h: parseInt(m[1], 10) || 0, url: u });
-      }
-      if (!cands.length) return null;
-      cands.sort(function (a, b) { return b.h - a.h; });
-      var quals = [];
-      for (var i = 0; i < cands.length && i < 6; i++) {
-        quals.push({
-          label: (cands[i].h > 0 ? cands[i].h + "p" : ("Q" + (i + 1))),
-          url: withMp4Suffix(cands[i].url),
-          height: cands[i].h,
-          isDefault: i === 0
-        });
-      }
-      return { url: withMp4Suffix(cands[0].url), qualities: quals };
-    } catch (e) {
-      return null;
-    }
-  }
-
   // Per-file headers: the app NEVER reads server.headers (zero consumers)
   // and getVideoHeaders(url) is the only channel reaching the player.
   // mp4upload-class hosts reject source-domain Referer (403), so every
@@ -986,9 +934,34 @@ function createSource(api, config) {
     };
   }
 
-  // Episode page servers: ul#episode-servers (or ul#watch-servers) with
-  // li[data-watch="DIRECT-EMBED-URL"]. No obfuscation on this theme.
-  async function decodeEpisodeServers(html) {
+  // Episode servers: ul#episode-servers li[data-watch="<opaque id>"]. The
+  // opaque id is NOT a URL; the play URL is minted by POSTing
+  // ?a4sl_media=1 with ep=<episodeId>&kind=watch&id=<id>. All 15 POSTs run
+  // in parallel (~0.7s live vs 4.8s sequential) so the app's 10s sheet
+  // budget keeps every server. Direct extraction is deferred to
+  // resolveServer; the list stays honest embeds (play URLs).
+  function canonicalOrigin(html, fallbackUrl) {
+    var h = String(html || "");
+    var m = h.match(/<link[^>]+rel=["']canonical["'][^>]*href=["'](https?:\/\/[^\/"']+)/i) ||
+      h.match(/<meta[^>]+property=["']og:url["'][^>]*content=["'](https?:\/\/[^\/"']+)/i);
+    return m ? m[1] : originOf(fallbackUrl);
+  }
+
+  function pathAndQuery(url) {
+    var s = String(url || "");
+    var i = s.indexOf("://");
+    if (i === -1) return "/";
+    var j = s.indexOf("/", i + 3);
+    return j === -1 ? "/" : s.substring(j);
+  }
+
+  function mediaEndpoint(origin, episodeUrl) {
+    var u = origin + pathAndQuery(episodeUrl).split("#")[0];
+    u = u.replace(/([?&])a4sl_media=[^&]*/g, "$1").replace(/[?&]$/, "");
+    return u + (u.indexOf("?") === -1 ? "?" : "&") + "a4sl_media=1";
+  }
+
+  async function decodeEpisodeServers(html, episodeUrl) {
     var out = [];
     try {
       var links = await api.cssAll(html, "#episode-servers li[data-watch]");
@@ -997,11 +970,28 @@ function createSource(api, config) {
           links = await api.cssAll(html, "#watch-servers li[data-watch]");
         } catch (e) {}
       }
+      var epM = String(html || "").match(/const\s+episodeId\s*=\s*(\d+)/) ||
+        String(html || "").match(/episodeId["']?\s*[:=]\s*["']?(\d+)/);
+      var epId = epM ? epM[1] : "";
+      if (!links.length || !epId || !episodeUrl) return out;
+      var origin = canonicalOrigin(html, episodeUrl);
+      var endpoint = mediaEndpoint(origin, episodeUrl);
+      var postHeaders = mergeHeaders(defaultHeaders, {
+        "Accept": "application/json",
+        "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+        "X-Requested-With": "XMLHttpRequest",
+        "Origin": origin,
+        "Referer": episodeUrl,
+        "Sec-Fetch-Dest": "empty",
+        "Sec-Fetch-Mode": "cors",
+        "Sec-Fetch-Site": "same-origin"
+      });
+      var items = [];
       for (var i = 0; i < links.length; i++) {
         var item = links[i] || {};
         var attrs = item.attrs || {};
-        var rawUrl = makeAbsolute(attrs["data-watch"] || "");
-        if (!rawUrl) continue;
+        var watchId = cleanTitle(attrs["data-watch"] || "");
+        if (!/^[a-f0-9]{64}$/.test(watchId)) continue;
         var inner = item.html || "";
         var name = "";
         try {
@@ -1019,285 +1009,51 @@ function createSource(api, config) {
             name = "سيرفر " + (i + 1);
           }
         }
-        var quality = null;
+        var qText = "";
         try {
-          var qText = await api.cssText(inner, ".quality") || "";
-          quality = qualityOf(qText) || qualityOf(name);
-        } catch (e) {
-          quality = qualityOf(name);
-        }
-        out.push({
-          idx: out.length,
-          id: String(i),
+          qText = await api.cssText(inner, ".quality") || "";
+        } catch (e) {}
+        items.push({
+          watchId: watchId,
           name: name,
-          embedUrl: rawUrl,
-          url: rawUrl,
-          type: "embed",
-          quality: quality,
-          directUrl: "",
-          qualities: []
+          quality: qualityOf(qText) || qualityOf(name) || "",
+          idx: i
         });
       }
-      // Owner rule: list ONLY natively playable (direct) servers, plus
-      // app-extracted passthroughs (drive/filemoon: the app owns packer
-      // + jwplayer extractors for them). Everything else with zero direct
-      // proof is dropped (verified live 2026-09-21/22).
-      // Resolution budget: 16 extra fetches max + soft 12s deadline;
-      // resolved-so-far is returned (owner rule).
-      var bud = { n: 16 };
-      var t0 = 0;
-      try {
-        t0 = new Date().getTime();
-      } catch (e) {}
-      function deadlineHit() {
+      if (!items.length) return out;
+      var plays = await Promise.all(items.map(async function(it) {
         try {
-          if (!t0) return false;
-          return (new Date().getTime() - t0) > 12000;
+          var body = "ep=" + encodeURIComponent(epId) + "&kind=watch&id=" +
+            encodeURIComponent(it.watchId);
+          var res = await api.http(endpoint, { method: "POST", headers: postHeaders, body: body });
+          if (!res || !res.ok) return "";
+          var data = JSON.parse(res.body || "{}");
+          var play = data && typeof data.play === "string" ? data.play.trim() : "";
+          return /^https?:\/\//i.test(play) ? play : "";
         } catch (e) {
-          return false;
+          return "";
         }
+      }));
+      for (var j = 0; j < items.length; j++) {
+        var playUrl = plays[j];
+        if (!playUrl) continue;
+        var it = items[j];
+        out.push({
+          idx: out.length,
+          id: "a4up-" + it.idx,
+          name: it.name,
+          embedUrl: playUrl,
+          url: playUrl,
+          type: "embed",
+          quality: it.quality,
+          directUrl: "",
+          qualities: [],
+          headers: { "Referer": episodeUrl, "User-Agent": userAgent }
+        });
       }
-      function tierOf(name, url) {
-        if (isS1S2(name, url)) return 0;
-        var n = String(name || "").toLowerCase();
-        var u = String(url || "").toLowerCase();
-        if (n.indexOf("mp4upload") !== -1 || u.indexOf("mp4upload") !== -1) return 1;
-        if (n.indexOf("uqload") !== -1 || u.indexOf("uqload") !== -1) return 2;
-        if (n.indexOf("voe") !== -1 || u.indexOf("voe.") !== -1) return 3;
-        if (n.indexOf("dood") !== -1 || u.indexOf("dood") !== -1 ||
-          n.indexOf("playmogo") !== -1 || u.indexOf("playmogo") !== -1) return 4;
-        if (n.indexOf("videa") !== -1 || u.indexOf("videa") !== -1) return 5;
-        if (n.indexOf("vkvideo") !== -1 || u.indexOf("vkvideo") !== -1 ||
-          u.indexOf("vk.com/") !== -1 || n === "vk") return 6;
-        if (n.indexOf("4shared") !== -1 || u.indexOf("4shared") !== -1) return 7;
-        if (n.indexOf("drive") !== -1 || u.indexOf("drive.google") !== -1) return 8;
-        if (n.indexOf("vidbem") !== -1 || u.indexOf("vidbem") !== -1) return 9;
-        if (n.indexOf("filemoon") !== -1 || u.indexOf("filemoon") !== -1) return 10;
-        return 99;
-      }
-      // Resolve cheapest-proven first (deadline economics); emission below
-      // stays in value order (tierOf). Display order != resolution order.
-      // Cost order: mp4(1) 4shared(1) S1(2) uqload(2) drive(1) voe(2)
-      // dood(2) videa(2) vk(1) vidbem(1-2) filemoon(0).
-      // W-S1 honest embed reasons (live embedUrl, not dropped, truthful).
-      const embedReasonDrive = "drive-alive";
-      const embedReasonFilemoon = "filemoon-passthrough";
-      const embedReasonVk = "vk-passthrough";
-      const embedReasonOk = "ok-no-resolver";
-      const embedReasonVkFallback = "vk-unresolved";
-      const embedReasonTierFallback = "tier-unresolved";
-      const embedReasonTier99 = "tier99-passthrough";
-      const embedReasonS1Untried = "s1-untried";
-      const embedReasonDeadline = "deadline-untried";
-      const embedReasonBudget = "budget-untried";
-      const okHostToken = "ok.ru";
-      var costOrder = [1, 7, 0, 2, 8, 3, 4, 5, 6, 9, 10];
-      var s1tried = 0;
-      for (var ci = 0; ci < costOrder.length && bud.n > 0; ci++) {
-        var tier = costOrder[ci];
-        if (deadlineHit()) break;
-        for (var s = 0; s < out.length; s++) {
-          if (deadlineHit()) break;
-          if (out[s].directUrl || out[s].dropped) continue;
-          if (tierOf(out[s].name, out[s].embedUrl) !== tier) continue;
-          try {
-            if (tier === 0) {
-              if (s1tried >= 2) continue;
-              s1tried++;
-              var res = await resolveS1S2(out[s].embedUrl, bud);
-              if (res && res.qualities && res.qualities.length) {
-                out[s].type = "m3u8";
-                out[s].qualities = res.qualities;
-                out[s].quality = res.qualities[0].label;
-              } else {
-                out[s].dropped = true;
-              }
-            } else if (tier === 1) {
-              var mu = await resolveMp4Upload(out[s].embedUrl, bud);
-              if (mu) {
-                out[s].directUrl = mu;
-                out[s].type = "mp4";
-              } else {
-                out[s].dropped = true;
-              }
-            } else if (tier === 2) {
-              var uq = await resolveUqload(out[s].embedUrl, bud);
-              if (uq && uq.url) {
-                out[s].type = "m3u8";
-                out[s].qualities = uq.qualities && uq.qualities.length ? uq.qualities : [{
-                  label: out[s].quality || "HD",
-                  url: uq.url,
-                  height: 0,
-                  isDefault: true
-                }];
-                out[s].quality = out[s].qualities[0].label;
-              } else {
-                out[s].dropped = true;
-              }
-            } else if (tier === 3) {
-              var vo = await resolveVoe(out[s].embedUrl, bud);
-              if (vo && vo.url) {
-                out[s].type = "m3u8";
-                out[s].qualities = [{
-                  label: out[s].quality || "HD",
-                  url: vo.url,
-                  height: 0,
-                  isDefault: true
-                }];
-                out[s].quality = out[s].qualities[0].label;
-              } else {
-                out[s].dropped = true;
-              }
-            } else if (tier === 4) {
-              var dd = await resolveDood(out[s].embedUrl, bud);
-              if (dd) {
-                out[s].directUrl = dd;
-                out[s].type = "mp4";
-              } else {
-                out[s].dropped = true;
-              }
-            } else if (tier === 5) {
-              var vi = await resolveVideaEmbed(out[s].embedUrl, bud);
-              if (vi) {
-                out[s].directUrl = vi;
-                out[s].type = "mp4";
-              } else {
-                out[s].dropped = true;
-              }
-            } else if (tier === 6) {
-              out[s].type = "embed";
-              out[s].embedReason = embedReasonVk;
-            } else if (tier === 7) {
-              var f4 = await resolve4sharedPage(out[s].embedUrl, bud);
-              if (f4) {
-                out[s].directUrl = f4;
-                out[s].type = "mp4";
-              } else {
-                out[s].dropped = true;
-              }
-            } else if (tier === 8) {
-              if (await driveAlivePage(out[s].embedUrl, bud)) {
-                out[s].type = "embed";
-              } else {
-                out[s].dropped = true;
-              }
-            } else if (tier === 9) {
-              var vb = await resolveVidbem(out[s].embedUrl, bud);
-              if (vb) {
-                out[s].directUrl = vb;
-                out[s].type = "mp4";
-              } else {
-                out[s].dropped = true;
-              }
-            } else if (tier === 10) {
-              out[s].type = "embed";
-            }
-          } catch (e) {
-            out[s].dropped = true;
-          }
-        }
-      }
-      // W-S1: honest embed fallback (ok has no resolver; vk/tier failures keep live embed).
-      // PKG5: every tier99/s1tried/deadline/budget untried keeps live embed+reason (no delete).
-      for (var fs = 0; fs < out.length; fs++) {
-        if (out[fs].directUrl || (out[fs].qualities && out[fs].qualities.length)) continue;
-        if (!out[fs].embedUrl) continue;
-        var ft = tierOf(out[fs].name, out[fs].embedUrl);
-        const fsUrl = String(out[fs].embedUrl || "").toLowerCase();
-        if (out[fs].type === "embed" && (ft === 6 || ft === 8 || ft === 10) && !out[fs].dropped) {
-          out[fs].embedReason = (ft === 8 ? embedReasonDrive : ft === 6 ? embedReasonVk : embedReasonFilemoon);
-          continue;
-        }
-        if (fsUrl.indexOf(okHostToken) !== -1 && !out[fs].dropped) {
-          out[fs].type = "embed";
-          out[fs].embedReason = embedReasonOk;
-          continue;
-        }
-        if (out[fs].dropped && out[fs].embedUrl) {
-          out[fs].dropped = false;
-          out[fs].type = "embed";
-          out[fs].embedReason = (ft === 6 ? embedReasonVkFallback : embedReasonTierFallback);
-          continue;
-        }
-        if (!out[fs].dropped && !out[fs].embedReason) {
-          out[fs].type = "embed";
-          if (ft === 99) {
-            out[fs].embedReason = embedReasonTier99;
-          } else if (ft === 0) {
-            out[fs].embedReason = embedReasonS1Untried;
-          } else if (deadlineHit()) {
-            out[fs].embedReason = embedReasonDeadline;
-          } else if (bud.n <= 0) {
-            out[fs].embedReason = embedReasonBudget;
-          } else {
-            out[fs].embedReason = embedReasonTierFallback;
-          }
-        }
-      }
-      var ordered = [];
-      for (var q = 0; q < out.length; q++) {
-        // Embeds pass ONLY for app-extracted hosts (drive/filemoon tiers);
-        // everything else must carry direct media (owner rule).
-        // W-S1: plus honest embed fallback (ok no-resolver, vk/tier unresolved) with named reason.
-        // PKG5: plus tier99/s1tried/deadline/budget untried embeds (no delete).
-        var t = tierOf(out[q].name, out[q].embedUrl);
-        const hasDirectMedia = out[q].directUrl || (out[q].qualities && out[q].qualities.length);
-        const isDriveFilemoonEmbed = (out[q].type === "embed" && (t === 6 || t === 8 || t === 10) && !out[q].dropped);
-        const isHonestEmbed = (out[q].type === "embed" && out[q].embedUrl && !out[q].dropped && out[q].embedReason &&
-          (out[q].embedReason === embedReasonDrive || out[q].embedReason === embedReasonFilemoon || out[q].embedReason === embedReasonVk ||
-           out[q].embedReason === embedReasonOk || out[q].embedReason === embedReasonVkFallback ||
-           out[q].embedReason === embedReasonTierFallback || out[q].embedReason === embedReasonTier99 ||
-           out[q].embedReason === embedReasonS1Untried || out[q].embedReason === embedReasonDeadline ||
-           out[q].embedReason === embedReasonBudget));
-        var hasMedia = hasDirectMedia || isDriveFilemoonEmbed || isHonestEmbed;
-        if (!out[q].dropped && hasMedia) ordered.push(out[q]);
-      }
-      ordered.sort(function (a, b) {
-        var ra = tierOf(a.name, a.embedUrl);
-        var rb = tierOf(b.name, b.embedUrl);
-        if (ra !== rb) return ra - rb;
-        return a.idx - b.idx;
-      });
-      var servers = [];
-      for (var k = 0; k < ordered.length; k++) {
-        var src = ordered[k];
-        var qh = [];
-        if (src.qualities && src.qualities.length) {
-          for (var qi = 0; qi < src.qualities.length; qi++) {
-            var q = src.qualities[qi];
-            qh.push({
-              label: q.label,
-              url: q.url,
-              height: q.height || 0,
-              isDefault: qi === 0,
-              headers: { "Referer": src.embedUrl, "User-Agent": userAgent }
-            });
-            rememberMedia(q.url, src.embedUrl);
-          }
-        }
-        var srv = {
-          id: src.id,
-          name: src.name,
-          embedUrl: src.embedUrl,
-          url: src.url,
-          type: src.type,
-          quality: src.quality,
-          headers: { "Referer": src.embedUrl, "User-Agent": userAgent }
-        };
-        if (qh.length) {
-          srv.qualities = qh;
-          srv.selectedQualityIndex = 0;
-          srv.quality = qh[0].label;
-        }
-        if (src.directUrl) {
-          srv.directUrl = src.directUrl;
-          rememberMedia(src.directUrl, src.embedUrl);
-        }
-        servers.push(srv);
-      }
-      return servers;
+      return out;
     } catch (e) {}
-    return [];
+    return out;
   }
 
   return {
@@ -1415,7 +1171,7 @@ function createSource(api, config) {
         var url = makeAbsolute((args && args.url) || "");
         if (!url) return [];
         var html = await fetchHtml(url);
-        return await decodeEpisodeServers(html);
+        return await decodeEpisodeServers(html, url);
       } catch (e) {
         return [];
       }
@@ -1425,39 +1181,82 @@ function createSource(api, config) {
       try {
         var serverUrl = makeAbsolute((args && (args.serverUrl || args.url)) || "");
         if (!serverUrl) return null;
-        // Same allow-list as getEpisodeServers: drive/filemoon passthrough
-        // or direct media only. Anything else -> null (no fake embeds).
-        // google is NOT dead: drive.google shares are app-extracted passthrough.
-        var dead = ["share4max", "rubyvidhub", "streamruby", "mega", "hgcloud",
+        var ref = serverUrl;
+        var headers = {
+          "User-Agent": userAgent,
+          "Referer": ref,
+          "Accept": "*/*",
+          "Accept-Language": "ar,en-US;q=0.9,en;q=0.8"
+        };
+        var dead = ["share4max", "rubyvidhub", "streamruby", "hgcloud",
           "yonaplay", "soraplay", "fembed", "uptostream", "jawcloud",
           "streamvid", "streamhub", "highstream", "vidlox", "tune.pk",
           "krakenfiles", "pixeldrain"];
-        var ul = serverUrl.toLowerCase();
-        for (var di = 0; di < dead.length; di++) {
-          if (ul.indexOf(dead[di]) !== -1) return null;
-        }
         var u = serverUrl.toLowerCase();
-        var okHost = u.indexOf("drive.google") !== -1 || u.indexOf("google") !== -1 || u.indexOf("filemoon") !== -1 ||
-          u.indexOf("mp4upload.com") !== -1 || u.indexOf("dood") !== -1 ||
-          u.indexOf("playmogo") !== -1 || u.indexOf("uqload") !== -1 ||
-          u.indexOf("voe.") !== -1 || u.indexOf("videa.hu") !== -1 ||
-          u.indexOf("vkvideo") !== -1 || u.indexOf("vk.com/") !== -1 ||
-          u.indexOf("4shared.com") !== -1 || u.indexOf("k1c6x8p.shop") !== -1 ||
-          u.indexOf("3bnh2lt.shop") !== -1 || u.indexOf("vidbem") !== -1 ||
-          u.indexOf("anime4up-s1") !== -1 || u.indexOf("anime4up-s2") !== -1 ||
-          u.indexOf("anime4up-s") !== -1 ||
-          u.indexOf("ok.ru") !== -1;
-        if (!okHost) return null;
-        return {
-          url: serverUrl,
-          type: "embed",
-          headers: {
-            "User-Agent": userAgent,
-            "Referer": baseUrl + "/",
-            "Accept": "*/*",
-            "Accept-Language": "ar,en-US;q=0.9,en;q=0.8"
+        for (var di = 0; di < dead.length; di++) {
+          if (u.indexOf(dead[di]) !== -1) return null;
+        }
+        var bud = { n: 6 };
+        var direct = "";
+        var quals = [];
+        if (isS1S2("", serverUrl)) {
+          var s1 = await resolveS1S2(serverUrl, bud);
+          if (s1 && s1.qualities && s1.qualities.length) {
+            quals = s1.qualities;
+            direct = quals[0].url;
           }
-        };
+        } else if (u.indexOf("mp4upload.com") !== -1) {
+          direct = await resolveMp4Upload(serverUrl, bud);
+        } else if (u.indexOf("uqload") !== -1) {
+          var uq = await resolveUqload(serverUrl, bud);
+          if (uq && uq.url) {
+            if (uq.qualities && uq.qualities.length) quals = uq.qualities;
+            direct = uq.url;
+          }
+        } else if (u.indexOf("playmogo") !== -1 || u.indexOf("dood") !== -1) {
+          direct = await resolveDood(serverUrl, bud);
+        } else if (u.indexOf("voe.") !== -1) {
+          var vo = await resolveVoe(serverUrl, bud);
+          if (vo && vo.url) {
+            if (vo.qualities && vo.qualities.length) quals = vo.qualities;
+            direct = vo.url;
+          }
+        } else if (u.indexOf("videa.hu") !== -1) {
+          direct = await resolveVideaEmbed(serverUrl, bud);
+        } else if (u.indexOf("4shared.com") !== -1) {
+          direct = await resolve4sharedPage(serverUrl, bud);
+        } else if (u.indexOf("vidbem") !== -1 || u.indexOf("filemoon") !== -1) {
+          direct = await resolveVidbem(serverUrl, bud);
+        } else if (u.indexOf("drive.google") !== -1) {
+          if (await driveAlivePage(serverUrl, bud)) {
+            return { url: serverUrl, type: "embed", headers: headers };
+          }
+        }
+        if (direct || quals.length) {
+          var qh = [];
+          for (var qi = 0; qi < quals.length; qi++) {
+            var q = quals[qi];
+            qh.push({
+              label: q.label,
+              url: q.url,
+              height: q.height || 0,
+              isDefault: qi === 0,
+              headers: mergeHeaders(headers, {})
+            });
+            rememberMedia(q.url, ref);
+          }
+          if (!direct) direct = qh[0].url;
+          if (direct) rememberMedia(direct, ref);
+          return {
+            url: direct,
+            type: (quals.length || direct.indexOf(".m3u8") !== -1) ? "m3u8" : "mp4",
+            qualities: qh,
+            headers: headers
+          };
+        }
+        // Honest embed passthrough: the app's extractors own megamax,
+        // mega, vk and vikingfile; unresolved hosts fall back to generic.
+        return { url: serverUrl, type: "embed", headers: headers };
       } catch (e) {
         return null;
       }

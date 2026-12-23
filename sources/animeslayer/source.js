@@ -3,13 +3,13 @@ function createSource(api, config) {
   var siteUrl = "https://anslayer.com";
   var configHeaders = (config && config.headers) || {};
   var userAgent =
+    (config && config.user_agent) ||
     configHeaders["User-Agent"] ||
-    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36";
+    "";
   var lastPageUrl = baseUrl + "/";
   var CLIENT_ID = "android-app2";
   var CLIENT_SECRET = "7befba6263cc14c90d2f1d6da2c5cf9b251bfbbd";
   var LIST_LIMIT = 30;
-  var ALT_API = "https://a-reslayer.com/la/public/api/f";
 
   var defaultHeaders = {
     "User-Agent": userAgent,
@@ -95,6 +95,9 @@ function createSource(api, config) {
     if (u.indexOf("mp4upload") !== -1) return "https://www.mp4upload.com/";
     if (u.indexOf("uqload") !== -1) return "https://uqload.vc/";
     if (u.indexOf("filemoon") !== -1) return "https://filemoon.sx/";
+    if (u.indexOf("vinovo") !== -1) return "https://vinovo.to/";
+    if (u.indexOf("firestream") !== -1) return "https://firestream.to/";
+    if (u.indexOf("playmate") !== -1) return "https://playmate.to/";
     return "";
   }
 
@@ -148,31 +151,16 @@ function createSource(api, config) {
     }
   }
 
-  // Proven-working client identity for provider pages (matches the
-  // reference implementation; some hosts reject other identities).
-  var FIREFOX_MOBILE = "Mozilla/5.0 (Android 14; Mobile; rv:124.0) Gecko/124.0 Firefox/124.0";
-
-  // Liveness of the last provider-page fetch (set by fetchText).
-  // Used to tell "page alive but unparseable" (honest embed, may still
-  // play via WebView/app extractor) from "host unreachable" (drop —
-  // the embed would be a dead button). Deleted-share pages throw
-  // (!ok) so they count as unreachable and stay dropped.
-  var lastPageAlive = false;
-
-  async function fetchText(url, referer, ua) {
+  async function fetchText(url, referer) {
     lastPageUrl = url || lastPageUrl;
     var headers = {
-      "User-Agent": ua || userAgent,
+      "User-Agent": userAgent,
       "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
       "Accept-Language": "ar,en-US;q=0.9,en;q=0.8",
       "Referer": referer || siteUrl + "/"
     };
     var res = await api.http(url, { method: "GET", headers: headers });
-    if (!res || !res.ok) {
-      lastPageAlive = false;
-      throw new Error("HTTP " + (res ? res.status : 0) + " for " + url);
-    }
-    lastPageAlive = true;
+    if (!res || !res.ok) throw new Error("HTTP " + (res ? res.status : 0) + " for " + url);
     return res.body || "";
   }
 
@@ -389,7 +377,7 @@ function createSource(api, config) {
   async function resolveMediafire(pageUrl, bud) {
     try {
       if (!budDec(bud)) return "";
-      var html = await fetchText(pageUrl, "https://www.mediafire.com/", FIREFOX_MOBILE);
+      var html = await fetchText(pageUrl, "https://www.mediafire.com/");
       var m = html.match(/kDownloadUrl\s*=\s*"([^"]+)"/);
       var direct = m ? m[1] : "";
       if (!direct) {
@@ -409,7 +397,7 @@ function createSource(api, config) {
         if (km && budDec(bud)) {
           try {
             var apiBody = await fetchText("https://www.mediafire.com/api/file/get_info.php?quick_key=" +
-              encodeURIComponent(km[1]) + "&response_format=json", pageUrl, FIREFOX_MOBILE);
+              encodeURIComponent(km[1]) + "&response_format=json", pageUrl);
             var jo = null;
             try {
               jo = JSON.parse(apiBody);
@@ -417,7 +405,7 @@ function createSource(api, config) {
             var nd = jo && jo.response && jo.response.file_info && jo.response.file_info.links &&
               jo.response.file_info.links.normal_download;
             if (nd) {
-              var prem = await fetchText(nd, pageUrl, FIREFOX_MOBILE);
+              var prem = await fetchText(nd, pageUrl);
               var pm = prem.match(/kDownloadUrl\s*=\s*"([^"]+)"/) ||
                 prem.match(/https?:\/\/download\d*\.mediafire\.com[^"'\s<>]+/);
               if (pm) direct = pm[1] || pm[0];
@@ -551,7 +539,7 @@ function createSource(api, config) {
         if (!budDec(bud)) return "";
         var html = "";
         try {
-          html = await fetchText(pages[pi], pages[pi], FIREFOX_MOBILE);
+          html = await fetchText(pages[pi], pages[pi]);
         } catch (e) {
           continue;
         }
@@ -621,7 +609,7 @@ function createSource(api, config) {
     try {
       var page = okRuEmbedUrl(embedUrl) || embedUrl;
       if (!budDec(bud)) return null;
-      var html = await fetchText(page, siteUrl + "/", FIREFOX_MOBILE);
+      var html = await fetchText(page, siteUrl + "/");
       var re = /<[^>]+data-options\s*=\s*(?:"([^"]*)"|'([^']*)')[^>]*>/g, m;
       var found = {};
       var order = [];
@@ -683,7 +671,7 @@ function createSource(api, config) {
         var idm = String(page).match(/\/(\d+)(?:[?#]|$)/);
         if (idm && budDec(bud)) {
           try {
-            var mob = await fetchText("https://m.ok.ru/video/" + idm[1], page, FIREFOX_MOBILE);
+            var mob = await fetchText("https://m.ok.ru/video/" + idm[1], page);
             var dm = mob.match(/data-video\s*=\s*"([^"]+)"/) || mob.match(/data-video\s*=\s*'([^']+)'/);
             if (dm) {
               var dobj = null;
@@ -696,7 +684,7 @@ function createSource(api, config) {
                 try {
                   vhead = await api.http(vsrc, {
                     method: "HEAD",
-                    headers: { "User-Agent": FIREFOX_MOBILE, "Referer": page, "Accept": "*/*" }
+                    headers: { "User-Agent": userAgent, "Referer": page, "Accept": "*/*" }
                   });
                 } catch (e) {}
                 var vfin = (vhead && vhead.headers) || {};
@@ -729,7 +717,7 @@ function createSource(api, config) {
       var out = [];
       for (qi = 0; qi < quals.length; qi++) {
         out.push({ label: quals[qi].label, url: quals[qi].url, height: quals[qi].height, isDefault: qi === 0,
-          headers: { "Referer": page, "User-Agent": FIREFOX_MOBILE } });
+          headers: { "Referer": page, "User-Agent": userAgent } });
         rememberMedia(quals[qi].url, page);
       }
       return { type: hasM3u8 ? "m3u8" : "mp4", qualities: out };
@@ -781,61 +769,40 @@ function createSource(api, config) {
     return String(url || "").toLowerCase().indexOf("filemoon") !== -1;
   }
 
-  // muilt: entry URL in 2 encodings first (raw, %5C) like the
-  // reference client, then the official mirror (fullest set, verified
-  // live 6 vs 3) with ALT_API as fallback. The slash-joined encoding
-  // returns empty live and is skipped. Saves fetches on slow networks.
-  async function fetchMuiltLinks(n, bud, entryUrl) {
+  // muilt: the official /la/public/api/f2 mirror answers in ~130-220ms with
+  // the full host set. The episode's own entry URL may point at the slow
+  // a-reslayer.com mirror (~10s timeouts per attempt) or a dead /f path, so
+  // it is not tried here.
+  async function fetchMuiltLinks(n, bud) {
     var seen = {};
     var out = [];
-    // NOTE: official mirror lives on siteUrl (/la/...), NOT under baseUrl
-    // (/anime/public/la/... 404s). ALT_API is the a-reslayer mirror.
-    var cands = [];
-    if (entryUrl) {
-      cands.push(entryUrl);
-      if (entryUrl.indexOf("\\") !== -1) {
-        cands.push(entryUrl.split("\\").join("%5C"));
-      }
-    }
-    cands.push(siteUrl + "/la/public/api/f2?n=" + encodeURIComponent(n));
-    cands.push(ALT_API + "?n=" + encodeURIComponent(n));
-    var urls = [];
-    for (var c = 0; c < cands.length; c++) {
-      if (!seen[cands[c]]) {
-        seen[cands[c]] = true;
-        urls.push(cands[c]);
-      }
-    }
-    seen = {};
-    for (var i = 0; i < urls.length; i++) {
-      try {
-        if (bud && !budDec(bud)) break;
-        var res = await api.http(urls[i], {
-          method: "GET",
-          headers: {
-            "User-Agent": userAgent,
-            "Accept": "application/json",
-            "Referer": siteUrl + "/"
-          }
-        });
-        if (!res || !res.ok) continue;
-        var arr = null;
-        try {
-          arr = JSON.parse(res.body || "[]");
-        } catch (e) {}
-        if (!(arr instanceof Array)) continue;
-        for (var j = 0; j < arr.length; j++) {
-          // Normalize: some entries escape slashes (mediafire\/?h8...) which
-          // 404s verbatim; real file otherwise.
-          var u = makeAbsolute(String(arr[j] || "").replace(/\\/g, "/"));
-          if (u && !seen[u]) {
-            seen[u] = true;
-            out.push(u);
-          }
+    if (!n) return out;
+    try {
+      if (bud && !budDec(bud)) return out;
+      var res = await api.http(siteUrl + "/la/public/api/f2?n=" + encodeURIComponent(n), {
+        method: "GET",
+        headers: {
+          "User-Agent": userAgent,
+          "Accept": "application/json",
+          "Referer": siteUrl + "/"
         }
-        if (out.length) break;
+      });
+      if (!res || !res.ok) return out;
+      var arr = null;
+      try {
+        arr = JSON.parse(res.body || "[]");
       } catch (e) {}
-    }
+      if (!(arr instanceof Array)) return out;
+      for (var j = 0; j < arr.length; j++) {
+        // Normalize: some entries escape slashes (mediafire\/?h8...) which
+        // 404s verbatim; real file otherwise.
+        var u = makeAbsolute(String(arr[j] || "").replace(/\\/g, "/"));
+        if (u && !seen[u]) {
+          seen[u] = true;
+          out.push(u);
+        }
+      }
+    } catch (e) {}
     return out;
   }
 
@@ -859,6 +826,10 @@ function createSource(api, config) {
     return "سيرفر";
   }
 
+  // Episode servers: the API lists a muilt entry carrying the n token; the
+  // official f2 mirror expands it to the live host set. No host page is
+  // fetched here: resolveServer (per tap, after the sheet closes) owns direct
+  // extraction so the app's 10s server-sheet budget never races slow landers.
   async function decodeEpisodeServers(aid, num, eid) {
     var out = [];
     try {
@@ -882,293 +853,40 @@ function createSource(api, config) {
       }
       if (!ep) return [];
       var muiltN = "";
-      var muiltEntry = "";
       var urls = ep.episode_urls || [];
+      var fallback = [];
       for (var u = 0; u < urls.length; u++) {
+        var raw = urls[u] && urls[u].episode_url ? String(urls[u].episode_url) : "";
         var nm = (urls[u] && urls[u].episode_server_name) || "";
-        if (nm === "muilt" && urls[u].episode_url) {
-          if (!muiltEntry) muiltEntry = String(urls[u].episode_url);
-          var mm = String(urls[u].episode_url).match(/[?&]n=([^&]+)/);
+        if (nm === "muilt") {
+          var mm = raw.match(/[?&]n=([^&]+)/);
           if (mm && !muiltN) muiltN = decodeURIComponent(mm[1]);
-        }
-      }
-      // Resolution budget max 14 fetches + soft 7s deadline. The 7s is
-      // deliberate: the app's server sheet times out getEpisodeServers
-      // at 10s (server_picker_sheet kServerFetchTimeout), so answering
-      // fast-and-partial beats perfect-and-late (late = empty sheet).
-      // Skipped links are emitted as honest deadline_untried embeds
-      // below, never silently vanished.
-      var bud = { n: 14 };
-      var t0 = 0;
-      try {
-        t0 = new Date().getTime();
-      } catch (e0) {}
-      const OK_HOST_KEY = "ok";
-      const OK_MIN_BUD = 1;
-      function deadlineHit() {
-        try {
-          if (!t0) return false;
-          return (new Date().getTime() - t0) > 7000;
-        } catch (e) {
-          return false;
+        } else if (raw.indexOf("http") === 0 &&
+          raw.indexOf("/la/public/api/") === -1 &&
+          raw.indexOf("/anime/public/v") === -1) {
+          fallback.push(raw);
         }
       }
       var links = [];
-      const muiltFetchFailedReason = "muilt_fetch_failed";
-      var muiltFetchFailed = false;
       if (muiltN) {
-        links = await fetchMuiltLinks(muiltN, bud, muiltEntry);
-        if (!links.length) {
-          // Fetch failed: no deletion — fallback to live episode_urls as
-          // honest embeds (muilt gate preserved, budget/deadline untouched).
-          muiltFetchFailed = true;
-          var muiltFallback = [];
-          for (var fu = 0; fu < urls.length; fu++) {
-            var muiltFallbackRaw = urls[fu] && urls[fu].episode_url ? String(urls[fu].episode_url) : "";
-            if (muiltFallbackRaw && muiltFallbackRaw.indexOf("http") === 0) muiltFallback.push(muiltFallbackRaw);
-          }
-          if (!muiltFallback.length && muiltEntry) muiltFallback.push(muiltEntry);
-          if (!muiltFallback.length) return [];
-          links = muiltFallback;
-        }
-      } else {
-        // No muilt?n= gate: accept any non-empty episode_urls live link
-        // (first valid http entry) instead of instant []; fail-closed
-        // when no signal at all.
-        var fallbackCandidates = [];
-        for (u = 0; u < urls.length; u++) {
-          var fallbackRaw = urls[u] && urls[u].episode_url ? String(urls[u].episode_url) : "";
-          if (fallbackRaw && fallbackRaw.indexOf("http") === 0) fallbackCandidates.push(fallbackRaw);
-        }
-        if (!fallbackCandidates.length) return [];
-        links = fallbackCandidates;
+        var bud = { n: 2 };
+        links = await fetchMuiltLinks(muiltN, bud);
       }
-      // Cost order: drive liveness-check is free-ish (no media fetch).
-      // Then mediafire (proven pattern) before lander-prone mixdrop.
-      function linkRank(u) {
-        var lb = serverNameFor(u);
-        if (isDrive(u)) return 0;
-        if (lb === "mediafire") return 1;
-        if (lb === "mixdrop") return 2;
-        if (lb === "streamtape") return 3;
-        return 4;
-      }
-      var first = [];
-      var mid = [];
-      for (var o = 0; o < links.length; o++) {
-        if (isDrive(links[o])) first.push(links[o]);
-        else mid.push(links[o]);
-      }
-      mid.sort(function (a, b) { return linkRank(a) - linkRank(b); });
-      links = first.concat(mid);
+      if (!links.length) links = fallback;
+      if (!links.length) return [];
+      var seen = {};
       var idx = 0;
       for (var l = 0; l < links.length; l++) {
-        if (l === 0 && links.length > 1) {
-          var okLinksBuf = [];
-          var okHeadBuf = [];
-          for (var slOk = 0; slOk < links.length; slOk++) {
-            var slLabel = "";
-            try { slLabel = serverNameFor(links[slOk]); } catch (eSl) { slLabel = ""; }
-            if (slLabel === OK_HOST_KEY) okLinksBuf.push(links[slOk]);
-            else okHeadBuf.push(links[slOk]);
-          }
-          if (okLinksBuf.length && okHeadBuf.length) {
-            for (var shOk = 0; shOk < okHeadBuf.length; shOk++) links[shOk] = okHeadBuf[shOk];
-            for (var soOk = 0; soOk < okLinksBuf.length; soOk++) links[okHeadBuf.length + soOk] = okLinksBuf[soOk];
-          }
-        }
-        if (deadlineHit()) {
-          // Deadline: no silent vanish. Every link not yet attempted
-          // becomes an honest embed (drop-list still honored) so the
-          // sheet always has something to show instead of timing out
-          // empty. The app verifies/extracts lazily per tap.
-          for (var li = l; li < links.length; li++) {
-            var llink = links[li];
-            if (!llink || dropHost(llink)) continue;
-            var llabel = "سيرفر";
-            try {
-              llabel = serverNameFor(llink) || "سيرفر";
-            } catch (eLL) {}
-            out.push({
-              id: llabel + "-dl-" + idx,
-              name: llabel,
-              embedUrl: llink,
-              url: llink,
-              type: "embed",
-              quality: null,
-              headers: { "Referer": llink, "User-Agent": FIREFOX_MOBILE },
-              reason: "deadline_untried"
-            });
-            idx++;
-          }
-          break;
-        }
         var link = links[l];
-        if (dropHost(link)) continue;
-        var durl = "";
-        var stype = "mp4";
+        if (!link || dropHost(link) || seen[link]) continue;
+        seen[link] = true;
         var label = serverNameFor(link);
-        // Fresh liveness per link: resolvers that bail early (no budget)
-        // must not inherit the previous link's fetch flag.
-        lastPageAlive = false;
-        try {
-          if (isDrive(link)) {
-            // Drive is resolved natively by the app extractor: passthrough
-            // only when alive (many shares are deleted).
-            if (await driveAlive(link, bud)) {
-              const driveAliveReason = "drive-alive";
-              out.push({
-                id: "drive-" + idx,
-                name: "drive",
-                embedUrl: link,
-                url: link,
-                type: "embed",
-                quality: null,
-                headers: { "Referer": "https://drive.google.com/", "User-Agent": userAgent },
-                reason: driveAliveReason
-              });
-              idx++;
-            }
-            continue;
-          } else if (isFilemoon(link)) {
-            // Filemoon is resolved natively by the app extractor
-            // (packer + jwplayer): passthrough like drive.
-            const filemoonPassthroughReason = "filemoon-passthrough";
-            out.push({
-              id: "filemoon-" + idx,
-              name: "filemoon",
-              embedUrl: link,
-              url: link,
-              type: "embed",
-              quality: null,
-              headers: { "Referer": link, "User-Agent": FIREFOX_MOBILE },
-              reason: filemoonPassthroughReason
-            });
-            idx++;
-            continue;
-          } else if (label === "vk") {
-            // Vk is resolved natively by the app extractor: passthrough
-            // like drive/filemoon (no resolve here).
-            const vkReason = "vk_passthrough";
-            out.push({
-              id: "vk-" + idx,
-              name: "vk",
-              embedUrl: link,
-              url: link,
-              type: "embed",
-              quality: null,
-              headers: { "Referer": link, "User-Agent": FIREFOX_MOBILE },
-              reason: vkReason
-            });
-            idx++;
-            continue;
-          } else if (label === "mediafire") {
-            durl = await resolveMediafire(link, bud);
-          } else if (label === "mixdrop") {
-            durl = await resolveMixdrop(link, bud);
-          } else if (label === "streamtape") {
-            durl = await resolveStreamtape(link, bud);
-          } else if (label === "ok") {
-            // ok.ru: ZERO fetches in JS, always honest embed. Rationale
-            // (verified live 2026-09-28): the embed page hangs 20s+ from
-            // many networks (incl. Algeria), which alone blows the app's
-            // 10s getEpisodeServers budget (server_picker_sheet kServerFetchTimeout)
-            // and yields an empty sheet. The app owns a full native ok.ru
-            // extractor (_extractOkRu: data-options/flashvars + m.ok.ru +
-            // HLS expansion, lazy per-tap with its own 20s budget) plus a
-            // WebView embed fallback (ok.ru is allow-listed), so handing
-            // the live embed over untouched is strictly better than a
-            // doomed deep-resolve. No budget consumed, no deadline burned.
-            const okPassthroughReason = "ok_app_extractor";
-            out.push({
-              id: "ok-" + idx,
-              name: label,
-              embedUrl: link,
-              url: link,
-              type: "embed",
-              quality: null,
-              headers: { "Referer": link, "User-Agent": FIREFOX_MOBILE },
-              reason: okPassthroughReason
-            });
-            idx++;
-            continue;
-          } else {
-            // Honest passthrough: muilt host without dedicated resolver
-            // (voe/videa/dood/mp4upload/uqload/...) stays playable via
-            // native embed instead of being dropped.
-            const unresolvedReason = muiltFetchFailed ? muiltFetchFailedReason : "unresolved_passthrough";
-            out.push({
-              id: label + "-" + idx,
-              name: label,
-              embedUrl: link,
-              url: link,
-              type: "embed",
-              quality: null,
-              headers: { "Referer": link, "User-Agent": FIREFOX_MOBILE },
-              reason: unresolvedReason
-            });
-            idx++;
-            continue;
-          }
-        } catch (e) {}
-        if (!durl) {
-          // Resolve failed: page alive but unparseable -> honest embed
-          // (the page may still play via WebView/app extractor); host
-          // unreachable -> drop (embed would be a dead button).
-          if ((label === "mediafire" || label === "mixdrop" || label === "streamtape") && lastPageAlive) {
-            const unresReason = label + "_unresolved";
-            out.push({
-              id: label + "-un-" + idx,
-              name: label,
-              embedUrl: link,
-              url: link,
-              type: "embed",
-              quality: null,
-              headers: { "Referer": link, "User-Agent": FIREFOX_MOBILE },
-              reason: unresReason
-            });
-            idx++;
-          }
-          continue;
-        }
-        // Final gate: HEAD-probe kills file-pages masquerading as mp4.
-        // No budget left -> trust the pattern (previous behavior).
-        var okProbe = true;
-        if (budDec(bud)) {
-          try {
-            okProbe = await probeMedia(durl, link);
-          } catch (e) {
-            okProbe = false;
-          }
-        }
-        if (!okProbe) {
-          // A dead direct URL must not delete the whole server. Streamtape's
-          // /get_video can answer {"status":500} while its embed still works;
-          // hand that original embed to the app's native extractor instead.
-          if (lastPageAlive) {
-            const probeFailedReason = label + "_direct_probe_failed";
-            out.push({
-              id: label + "-probe-" + idx,
-              name: label,
-              embedUrl: link,
-              url: link,
-              type: "embed",
-              quality: null,
-              headers: { "Referer": link, "User-Agent": FIREFOX_MOBILE },
-              reason: probeFailedReason
-            });
-            idx++;
-          }
-          continue;
-        }
-        rememberMedia(durl, link);
         out.push({
-          id: "sl-" + idx,
+          id: label + "-" + idx,
           name: label,
           embedUrl: link,
           url: link,
-          directUrl: durl,
-          type: "mp4",
+          type: "embed",
           quality: qualityOf(label),
           headers: { "Referer": link, "User-Agent": userAgent }
         });
@@ -1280,36 +998,60 @@ function createSource(api, config) {
       try {
         var serverUrl = makeAbsolute((args && (args.serverUrl || args.url)) || "");
         if (!serverUrl) return null;
-        // Same allow-list as getEpisodeServers: drive/filemoon/vinovo/
-        // playmate/firestream/qiwi passthrough or direct media only.
-        // Anything else -> null (no fake embeds).
         if (dropHost(serverUrl)) return null;
-        var u = serverUrl.toLowerCase();
-        var okHost = u.indexOf("drive.google") !== -1 || u.indexOf("filemoon") !== -1 ||
-          u.indexOf("mediafire.com") !== -1 || u.indexOf("mixdrop") !== -1 ||
-          u.indexOf("streamtape") !== -1 || u.indexOf("ok.ru") !== -1 ||
-          u.indexOf("vkvideo") !== -1 || u.indexOf("vk.com") !== -1 ||
-          u.indexOf("voe.") !== -1 || u.indexOf("videa") !== -1 ||
-          u.indexOf("dood") !== -1 || u.indexOf("mp4upload.com") !== -1 ||
-          u.indexOf("uqload") !== -1 || u.indexOf("vinovo") !== -1 ||
-          u.indexOf("playmate") !== -1 || u.indexOf("firestream") !== -1 ||
-          u.indexOf("qiwi") !== -1;
-        if (!okHost) return null;
-        var incomingDirect = (args && (args.directUrl || args.direct_url)) || "";
-        var slow = String(serverUrl).toLowerCase();
-        var isDirectMedia = slow.indexOf(".mp4") !== -1 || slow.indexOf(".m3u8") !== -1;
-        var keptDirect = incomingDirect || (isDirectMedia ? serverUrl : "");
-        return {
-          url: serverUrl,
-          directUrl: keptDirect || serverUrl,
-          type: isDirectMedia ? "mp4" : "embed",
-          headers: {
-            "User-Agent": userAgent,
-            "Referer": siteUrl + "/",
-            "Accept": "*/*",
-            "Accept-Language": "ar,en-US;q=0.9,en;q=0.8"
-          }
+        var headers = {
+          "User-Agent": userAgent,
+          "Referer": serverUrl,
+          "Accept": "*/*",
+          "Accept-Language": "ar,en-US;q=0.9,en;q=0.8"
         };
+        var incomingDirect = (args && (args.directUrl || args.direct_url)) || "";
+        var lower = serverUrl.toLowerCase();
+        // File pages can carry .mp4 in their slug (mediafire ..._h.mp4/file);
+        // only a URL whose path actually ends in the media extension is direct.
+        var isDirectMedia = /\.(?:mp4|m3u8)(?:$|[?#])/i.test(serverUrl);
+        if (incomingDirect && incomingDirect.indexOf("http") === 0) {
+          rememberMedia(incomingDirect, serverUrl);
+          return { url: incomingDirect, directUrl: incomingDirect, type: "mp4", headers: headers };
+        }
+        if (isDirectMedia) {
+          rememberMedia(serverUrl, serverUrl);
+          return {
+            url: serverUrl,
+            directUrl: serverUrl,
+            type: lower.indexOf(".m3u8") !== -1 ? "m3u8" : "mp4",
+            headers: headers
+          };
+        }
+        var direct = "";
+        var bud = { n: 8 };
+        var label = serverNameFor(serverUrl);
+        try {
+          if (isDrive(serverUrl)) {
+            // Drive is resolved natively by the app extractor: passthrough
+            // only when the share is alive (many are deleted).
+            if (!(await driveAlive(serverUrl, bud))) return null;
+          } else if (label === "mediafire") {
+            direct = await resolveMediafire(serverUrl, bud);
+          } else if (label === "mixdrop") {
+            direct = await resolveMixdrop(serverUrl, bud);
+          } else if (label === "streamtape") {
+            direct = await resolveStreamtape(serverUrl, bud);
+          }
+        } catch (e) {}
+        if (direct) {
+          rememberMedia(direct, serverUrl);
+          return {
+            url: direct,
+            directUrl: direct,
+            type: direct.toLowerCase().indexOf(".m3u8") !== -1 ? "m3u8" : "mp4",
+            headers: headers
+          };
+        }
+        // Honest embed passthrough: ok.ru, vk, drive, vinovo, firestream,
+        // voe, mp4upload, ... are handled by the app's native extractors or
+        // its WebView embed track.
+        return { url: serverUrl, type: "embed", headers: headers };
       } catch (e) {
         return null;
       }

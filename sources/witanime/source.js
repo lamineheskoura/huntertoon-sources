@@ -3,11 +3,33 @@ function createSource(api, config) {
   var configHeaders = (config && config.headers) || {};
   // The app supplies a device-coherent UA in config.user_agent. The old code
   // used the hardcoded manifest UA (Chrome/124) instead; the origin rejects
-  // that mismatch with 404 {"message":"Not Found."} on POST /sources.
+  // a UA/client-hint mismatch with 404 {"message":"Not Found."} on /sources.
   var userAgent =
     (config && config.user_agent) ||
     configHeaders["User-Agent"] ||
-    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36";
+    "";
+  // Client hints must match the UA major/platform/brand (mirrors the app's
+  // BrowserIdentity.chromeHints); a missing or mismatched Sec-CH-UA is a bot
+  // signature and /sources answers 404.
+  function clientHints(ua) {
+    var s = String(ua || "");
+    var cm = s.match(/Chrome\/(\d+)/);
+    var major = cm ? cm[1] : "";
+    var platform = /Android/.test(s) ? "Android"
+      : /iPhone|iPad/.test(s) ? "iOS"
+      : /Macintosh|Mac OS X/.test(s) ? "macOS"
+      : /Windows/.test(s) ? "Windows"
+      : /CrOS/.test(s) ? "Chrome OS"
+      : /Linux/.test(s) ? "Linux" : "";
+    if (!major || !platform) return {};
+    var brand = /;\s*wv/.test(s) ? "Android WebView" : "Google Chrome";
+    return {
+      "Sec-CH-UA": '"Chromium";v="' + major + '", "' + brand + '";v="' + major + '", "Not-A.Brand";v="99"',
+      "Sec-CH-UA-Mobile": /Mobile|Android|iPhone/.test(s) ? "?1" : "?0",
+      "Sec-CH-UA-Platform": '"' + platform + '"'
+    };
+  }
+  var hints = clientHints(userAgent);
   var lastPageUrl = baseUrl + "/";
 
   // Minimal cookie jar: the Laravel backend gates POST /watch/.../sources
@@ -26,6 +48,7 @@ function createSource(api, config) {
     "Sec-Fetch-Site": "same-origin",
     "Upgrade-Insecure-Requests": "1"
   };
+  for (var hk in hints) defaultHeaders[hk] = hints[hk];
 
   // Anime-Online-Theme filter vocab (verified live on /قائمة-الانمي/).
   // NOTE 2026-10-12: the 40-genre legacy list is RETIRED — the new site has
@@ -111,12 +134,13 @@ function createSource(api, config) {
   }
 
   async function fetchJson(url, extraHeaders, method, body) {
-    var headers = withCookies(mergeHeaders({
+    var baseHeaders = mergeHeaders({
       "User-Agent": userAgent,
       "Accept": "application/json",
       "Accept-Language": "ar,en-US;q=0.9,en;q=0.8",
       "Referer": lastPageUrl || (baseUrl + "/")
-    }, extraHeaders));
+    }, hints);
+    var headers = withCookies(mergeHeaders(baseHeaders, extraHeaders));
     if (!api.http) throw new Error("No http bridge for " + url);
     var res = await api.http(url, { method: method || "GET", headers: headers, body: body });
     rememberCookies(res);
@@ -775,14 +799,14 @@ function createSource(api, config) {
   // (verified 2026-11-22), so the headers are kept browser-shaped; what the
   // origin actually keys on is the SESSION, not the header set.
   function apiPostHeaders(csrf, referer, origin) {
-    var h = {
+    var h = mergeHeaders({
       "Accept": "application/json",
       "X-CSRF-TOKEN": csrf || "",
       "Origin": origin || baseUrl,
       "Sec-Fetch-Site": "same-origin",
       "Sec-Fetch-Mode": "cors",
       "Sec-Fetch-Dest": "empty"
-    };
+    }, hints);
     if (referer) h["Referer"] = referer;
     return withCookies(h);
   }
