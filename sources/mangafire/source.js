@@ -1303,8 +1303,10 @@ function createSource(api, config) {
       var sep = pathWithQuery.indexOf("?") >= 0 ? "&" : "?";
       var url = baseUrl + pathWithQuery + sep + "vrf=" + token;
       var res = await httpGet(url, apiHeaders(referer));
-      if (res && res.status === 403 && attempt === 0 &&
-          /invalid_token|invalid token/i.test(String((res && res.body) || ""))) {
+      if (res && res.status === 403 && attempt === 0) {
+        // Refresh the captured keys and retry once: a 403 may be a stale VRF
+        // token or a transient block from the site; retrying with fresh keys
+        // avoids turning a recoverable 403 into a silent empty list.
         state.keys = null;
         continue;
       }

@@ -1,8 +1,8 @@
 {
-  "version": "1.72.0",
+  "version": "1.73.0",
   "schema_version": 3,
   "runtime_api_version": "1.0",
-  "manifest_version": "2026.12.24.1",
+  "manifest_version": "2026.12.24.2",
   "generated_at": "2026-09-04T14:30:00Z",
   "last_updated": "2026-12-24T00:00:00Z",
   "sid_policy": "Stable 3-digit numeric source id (101-999). Assigned once, NEVER changed, NEVER reused after removal. Use for favorites/history/settings keys in app & server.",
@@ -3788,7 +3788,7 @@
       "id": "mangafire",
       "sid": 167,
       "name": "MangaFire",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "enabled": true,
       "status": "beta",
       "base_url": "https://mangafire.to",
@@ -3803,7 +3803,7 @@
       },
       "script": {
         "url": "sources/mangafire/source.js",
-        "sha256": "BD4D17DB700C8CBB6BC4A4CE3E9DDA49C9A403C0DD89EC38CE94CED2F46A5AB7",
+        "sha256": "179CD3E9A152906B7E911811E6F379F61F9C82549949C214D0F3EB4DECF0CB1E",
         "entry": "createSource"
       },
       "capabilities": {
@@ -3827,7 +3827,7 @@
         "adult": false,
         "author": "HunterToon Team",
         "description": "MangaFire - English manga, manhwa and manhua catalogue (mangafire.to). The source reads the site's signed, AES-GCM encrypted /api/v2 endpoints; the short-lived HMAC/AES keys are captured at runtime from the live polyfill bundle and never hardcoded. Every list/search/filter request asks for safe titles only and excludes the blocked adult/deviant taxonomy ids; details, chapters and reader pages re-check rating, genres, themes, demographics and tags (fail closed). Reader pages come from the site CDN and require the site Referer; no User-Agent is hardcoded and config.user_agent is used when present.",
-        "changelog": "v1.0.0: new source. Homepage, search, 23 safe genres + manga/manhwa/manhua type filters, title details, English chapter lists (paged 100 at a time via fetchMoreChapters), reader pages/aspects and image headers with site Referer. Safe-only enforcement with server-side genres_ex exclusions and detail/taxonomy fail-closed checks. Runtime key capture from the site polyfill, pure-JS HMAC/AES-GCM/inflate fallback, no hardcoded UA, keys or cookies.",
+        "changelog": "v1.0.1: إضافة إعادة محاولة一次 على استجابة HTTP 403 لطلبات القائمة والبحث والفلترة، بحيث لا يتحول 403 مؤقت أو رمز منتهي الصلاحية إلى قائمة فارغة بصمت. التقاط المفاتيح وقت التشغيل من polyfill الموقع، بدون UA أو كوكيز ثابتة، حظر المحتوى غير الآمن مع استبعاد 10 معرفات، فحص fail-closed على التفاصيل والفصول والقراءة.",
         "ai_translation": false
       },
       "display": {
