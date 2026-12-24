@@ -1,10 +1,10 @@
 {
-  "version": "1.71.0",
+  "version": "1.72.0",
   "schema_version": 3,
   "runtime_api_version": "1.0",
-  "manifest_version": "2026.12.23.1",
+  "manifest_version": "2026.12.24.1",
   "generated_at": "2026-09-04T14:30:00Z",
-  "last_updated": "2026-12-23T00:00:00Z",
+  "last_updated": "2026-12-24T00:00:00Z",
   "sid_policy": "Stable 3-digit numeric source id (101-999). Assigned once, NEVER changed, NEVER reused after removal. Use for favorites/history/settings keys in app & server.",
   "min_app_version": "1.4.0",
   "repository": {
@@ -3781,6 +3781,63 @@
         },
         "in_filters": [
           "أنمي"
+        ]
+      }
+    },
+    "mangafire": {
+      "id": "mangafire",
+      "sid": 167,
+      "name": "MangaFire",
+      "version": "1.0.0",
+      "enabled": true,
+      "status": "beta",
+      "base_url": "https://mangafire.to",
+      "website_url": "https://mangafire.to",
+      "icon_url": "https://www.google.com/s2/favicons?sz=64&domain=mangafire.to",
+      "requires_cf": false,
+      "image_referer": "https://mangafire.to/",
+      "headers": {
+        "Accept": "application/json, text/plain, */*",
+        "Accept-Language": "en-US,en;q=0.9",
+        "Referer": "https://mangafire.to/"
+      },
+      "script": {
+        "url": "sources/mangafire/source.js",
+        "sha256": "BD4D17DB700C8CBB6BC4A4CE3E9DDA49C9A403C0DD89EC38CE94CED2F46A5AB7",
+        "entry": "createSource"
+      },
+      "capabilities": {
+        "content_types": [
+          "manga",
+          "manhwa",
+          "manhua"
+        ],
+        "supports_search": true,
+        "supports_filters": true,
+        "supports_lazy_chapters": true,
+        "supports_download": true,
+        "requires_cloudflare": false
+      },
+      "compatibility": {
+        "min_app_version": "1.4.0",
+        "runtime_api_version": "1.0"
+      },
+      "metadata": {
+        "language": "en",
+        "adult": false,
+        "author": "HunterToon Team",
+        "description": "MangaFire - English manga, manhwa and manhua catalogue (mangafire.to). The source reads the site's signed, AES-GCM encrypted /api/v2 endpoints; the short-lived HMAC/AES keys are captured at runtime from the live polyfill bundle and never hardcoded. Every list/search/filter request asks for safe titles only and excludes the blocked adult/deviant taxonomy ids; details, chapters and reader pages re-check rating, genres, themes, demographics and tags (fail closed). Reader pages come from the site CDN and require the site Referer; no User-Agent is hardcoded and config.user_agent is used when present.",
+        "changelog": "v1.0.0: new source. Homepage, search, 23 safe genres + manga/manhwa/manhua type filters, title details, English chapter lists (paged 100 at a time via fetchMoreChapters), reader pages/aspects and image headers with site Referer. Safe-only enforcement with server-side genres_ex exclusions and detail/taxonomy fail-closed checks. Runtime key capture from the site polyfill, pure-JS HMAC/AES-GCM/inflate fallback, no hardcoded UA, keys or cookies.",
+        "ai_translation": false
+      },
+      "display": {
+        "alias": "سيرفر 108",
+        "icon": {
+          "seed": 167,
+          "icon_name": "auto_stories"
+        },
+        "in_filters": [
+          "مانهوا"
         ]
       }
     }
