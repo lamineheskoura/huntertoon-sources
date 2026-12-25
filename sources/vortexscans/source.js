@@ -1,10 +1,7 @@
 function createSource(api, config) {
   var baseUrl = ((config && config.base_url) || "https://vortexscans.org").replace(/\/+$/, "");
   var apiBase = ((config && config.api_url) || "https://api.vortexscans.org").replace(/\/+$/, "");
-  var configHeaders = (config && config.headers) || {};
-  var userAgent =
-    configHeaders["User-Agent"] ||
-    "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36";
+  var userAgent = (config && config.user_agent) || "";
 
   // The site serves comics (manhwa/manga) and novels; this source is a comic
   // (manhwa) source, so every list/search/filter request asks the API for
@@ -17,12 +14,12 @@ function createSource(api, config) {
   var genreCache = null;
 
   var headers = {
-    "User-Agent": userAgent,
     "Accept": "application/json, text/plain, */*",
     "Accept-Language": "en-US,en;q=0.9",
     "Referer": baseUrl + "/",
     "Origin": baseUrl
   };
+  if (userAgent) headers["User-Agent"] = userAgent;
 
   var AMP = String.fromCharCode(38);
   var ENTITIES = {
@@ -76,7 +73,7 @@ function createSource(api, config) {
     );
   }
 
-  async function getJson(url) {
+  async function getText(url) {
     var res;
     if (api.http) {
       res = await api.http(url, { method: "GET", headers: headers });
@@ -87,7 +84,11 @@ function createSource(api, config) {
     if (!res || !res.ok) {
       throw new Error("HTTP " + (res ? res.status : 0) + " for " + url);
     }
-    return JSON.parse(res.body || "{}");
+    return String(res.body || "");
+  }
+
+  async function getJson(url) {
+    return JSON.parse((await getText(url)) || "{}");
   }
 
   async function queryPosts(params) {
@@ -171,14 +172,29 @@ function createSource(api, config) {
     return match ? match[1] : "0";
   }
 
-  async function fetchChapter(url) {
-    var match = String(url || "").match(/\/series\/([^/?#]+)\/([^/?#]+)/);
-    if (!match) throw new Error("Unsupported chapter url: " + url);
-    var data = await getJson(
-      apiBase + "/api/chapter" + buildQuery({ mangaslug: match[1], chapterslug: match[2] })
-    );
-    if (!data || !data.chapter) throw new Error("Unexpected /api/chapter payload for " + url);
-    return data.chapter;
+  // /api/chapter goes through the site's reader (401/403 for anonymous
+  // calls), while the public chapter page is server-rendered with the reader
+  // pages in order; locked chapters render an unlock card and no reader div.
+  function chapterImagesFromHtml(html) {
+    var text = String(html || "");
+    var start = text.indexOf("comic-images-wrapper");
+    if (start === -1) return [];
+    var end = text.indexOf("</section>", start);
+    var chunk = end === -1 ? text.slice(start) : text.slice(start, end);
+    var urls = [];
+    var seen = {};
+    var figureRe = /<figure[^>]*class="[^"]*image-container[^"]*"[\s\S]*?<\/figure>/g;
+    var figure;
+    while ((figure = figureRe.exec(chunk))) {
+      var img = figure[0].match(/<img[^>]+src="([^"]+)"/);
+      if (!img) continue;
+      var url = decodeEntities(img[1]).trim();
+      if (url && !seen[url]) {
+        seen[url] = true;
+        urls.push(url);
+      }
+    }
+    return urls;
   }
 
   return {
@@ -214,11 +230,17 @@ function createSource(api, config) {
       try {
         var params = { page: (args && args.page) || 1, perPage: 20 };
         var type = String((args && args.type) || "").trim().toUpperCase();
+        var genre = String((args && args.genre) || "").trim();
+        // The app's category chips merge statuses into genres and call
+        // filter(genre: "ONGOING") with no type; route those to seriesStatus.
+        if (!type && STATUSES.indexOf(genre.toUpperCase()) !== -1) {
+          type = genre.toUpperCase();
+          genre = "";
+        }
         if (type) {
           if (STATUSES.indexOf(type) === -1) return [];
           params.seriesStatus = type;
         }
-        var genre = String((args && args.genre) || "").trim();
         if (genre) {
           await loadGenres();
           var id = genreIdFor(genre);
@@ -287,15 +309,11 @@ function createSource(api, config) {
     },
 
     async getChapterPages(args) {
-      var chapter = await fetchChapter((args && args.url) || "");
-      if (chapter.isLocked === true) return [];
-      var images = chapter.images;
-      if (!Array.isArray(images)) throw new Error("Unexpected /api/chapter payload (no images)");
-      images = images.slice();
-      images.sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
-      return images
-        .map(function (image) { return String((image && image.url) || ""); })
-        .filter(function (url) { return !!url; });
+      var url = String((args && args.url) || "");
+      var match = url.match(/\/series\/([^/?#]+)\/([^/?#]+)/);
+      if (!match) throw new Error("Unsupported chapter url: " + url);
+      var html = await getText(baseUrl + "/series/" + match[1] + "/" + match[2]);
+      return chapterImagesFromHtml(html);
     },
 
     async getChapterContent(args) {
@@ -316,11 +334,12 @@ function createSource(api, config) {
     },
 
     getImageHeaders() {
-      return {
-        "User-Agent": userAgent,
+      var out = {
         "Referer": baseUrl + "/",
         "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8"
       };
+      if (userAgent) out["User-Agent"] = userAgent;
+      return out;
     },
 
     sanitizeCoverUrl(args) {

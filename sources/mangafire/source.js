@@ -1455,6 +1455,12 @@ function createSource(api, config) {
         var page = Math.max(1, parseInt(args && args.page, 10) || 1);
         var genre = String((args && args.genre) || "").trim();
         var type = String((args && args.type) || "").trim().toLowerCase();
+        // The app's category chips merge types into genres and call
+        // filter(genre: "manhwa") with no type; route those to types[].
+        if (!type && genre && TYPES.indexOf(genre.toLowerCase()) !== -1) {
+          type = genre.toLowerCase();
+          genre = "";
+        }
         var taxonomy = null;
         if (type && TYPES.indexOf(type) === -1) return [];
         if (genre) {

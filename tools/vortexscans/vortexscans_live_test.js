@@ -32,7 +32,7 @@ const api = {
   now: () => Date.now(),
 };
 
-const src = createSource(api, { base_url: "https://vortexscans.org" });
+const src = createSource(api, { base_url: "https://vortexscans.org", user_agent: "HunterToonTest/1.0" });
 
 function assert(ok, message) {
   console.log(ok ? "ok  :" : "FAIL:", message);
@@ -86,6 +86,12 @@ function assert(ok, message) {
   const completed = await src.getFilteredManga({ type: "COMPLETED", page: 1 });
   console.log("type COMPLETED:", completed.length, completed.slice(0, 3).map((x) => x.title).join(" | "));
   assert(completed.length > 0, "status filter returns results");
+  // The app's category chips send status names as genre.
+  const statusAsGenre = await src.getFilteredManga({ genre: "COMPLETED", page: 1 });
+  console.log("genre COMPLETED:", statusAsGenre.length);
+  assert(statusAsGenre.length > 0, "status name in genre routes to the status filter");
+  assert(statusAsGenre.map((x) => x.detailUrl).join() === completed.map((x) => x.detailUrl).join(), "status-as-genre matches type filter");
+  assert((await src.getFilteredManga({ genre: "ongoing", page: 1 })).length > 0, "status-as-genre is case-insensitive");
   const badType = await src.getFilteredManga({ type: "NOT-A-STATUS", page: 1 });
   assert(badType.length === 0, "unknown status filter returns empty");
   const combo = await src.getFilteredManga({ genre: "Fantasy", type: "COMPLETED", page: 1 });
@@ -127,7 +133,7 @@ function assert(ok, message) {
   assert(content.kind === "image" && content.imageUrls.length === pages.length, "chapter content wraps the pages");
 
   const headers = src.getImageHeaders({ url: pages[0] });
-  assert(!!headers["User-Agent"] && !!headers["Referer"], "image headers carry a UA and a referer");
+  assert(headers["User-Agent"] === "HunterToonTest/1.0" && !!headers["Referer"], "image headers use config user_agent and referer");
   const img = await fetch(pages[0], { headers, signal: AbortSignal.timeout(30000) });
   console.log("first page image:", img.status, img.headers.get("content-type"));
   assert(img.status === 200 && /^image\//.test(img.headers.get("content-type") || ""), "page image downloads");
@@ -160,10 +166,26 @@ function assert(ok, message) {
 
   // --- request policy ---
   assert(calls.length > 0, "requests were made");
-  assert(calls.every((c) => c.url.indexOf("https://api.vortexscans.org/") === 0), "every request goes to the public API host");
-  assert(calls.every((c) => c.url.indexOf("/api/query") > 0 || c.url.indexOf("/api/post") > 0 || c.url.indexOf("/api/chapters") > 0 || c.url.indexOf("/api/chapter") > 0 || c.url.indexOf("/api/genres") > 0), "only known API paths are requested");
+  assert(calls.every((c) => c.url.indexOf("https://api.vortexscans.org/") === 0 || /^https:\/\/vortexscans\.org\/series\/[^/]+\/[^/]+$/.test(c.url)), "requests go to the public API host or the public chapter page");
+  assert(calls.every((c) => c.url.indexOf("/api/query") > 0 || c.url.indexOf("/api/post") > 0 || c.url.indexOf("/api/chapters") > 0 || c.url.indexOf("/api/genres") > 0 || /^https:\/\/vortexscans\.org\/series\/[^/]+\/[^/]+$/.test(c.url)), "only known API paths and chapter pages are requested");
+  assert(calls.every((c) => c.url.indexOf("/api/chapter?") === -1), "the auth-gated /api/chapter endpoint is not used");
   assert(calls.every((c) => !/[?&]searchTerm=/.test(c.url) || c.url.indexOf("/api/query") > 0), "search hits the query endpoint");
   assert(calls.some((c) => c.url.indexOf("/api/query") > 0 && /seriesType=MANHWA%2CMANGA/.test(c.url)), "lists ask the API for comic series only");
+
+  // --- no fixed user agent (use config.user_agent only when non-empty) ---
+  let noUaRequestHeaders = null;
+  const noUa = createSource(
+    {
+      http: async (url, opts) => {
+        noUaRequestHeaders = (opts && opts.headers) || {};
+        return { ok: true, status: 200, headers: {}, body: JSON.stringify({ posts: [] }) };
+      },
+    },
+    { base_url: "https://vortexscans.org" }
+  );
+  await noUa.getHomepageManga({ page: 1 });
+  assert(!!noUaRequestHeaders && !("User-Agent" in noUaRequestHeaders), "no hardcoded User-Agent is sent without config.user_agent");
+  assert(!("User-Agent" in noUa.getImageHeaders({ url: "https://storage.vortexscans.org/x.webp" })), "image headers omit User-Agent without config.user_agent");
 
   // --- fail closed: a broken origin must not look like an empty source ---
   const brokenApi = {

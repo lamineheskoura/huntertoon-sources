@@ -1,10 +1,10 @@
 {
-  "version": "1.73.0",
+  "version": "1.74.0",
   "schema_version": 3,
   "runtime_api_version": "1.0",
-  "manifest_version": "2026.12.24.2",
+  "manifest_version": "2026.12.25.1",
   "generated_at": "2026-09-04T14:30:00Z",
-  "last_updated": "2026-12-24T00:00:00Z",
+  "last_updated": "2026-12-25T00:00:00Z",
   "sid_policy": "Stable 3-digit numeric source id (101-999). Assigned once, NEVER changed, NEVER reused after removal. Use for favorites/history/settings keys in app & server.",
   "min_app_version": "1.4.0",
   "repository": {
@@ -3675,7 +3675,7 @@
       "id": "vortexscans",
       "sid": 165,
       "name": "Vortex Scans",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "enabled": true,
       "status": "beta",
       "base_url": "https://vortexscans.org",
@@ -3685,7 +3685,6 @@
       "requires_cf": false,
       "image_referer": "https://vortexscans.org/",
       "headers": {
-        "User-Agent": "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
         "Accept": "application/json, text/plain, */*",
         "Accept-Language": "en-US,en;q=0.9",
         "Referer": "https://vortexscans.org/",
@@ -3693,7 +3692,7 @@
       },
       "script": {
         "url": "sources/vortexscans/source.js",
-        "sha256": "150C6669A134FFA56531D8522BE5B6947A5680F7BC2F8B3537BE4E0511D99EA4",
+        "sha256": "784DB0D44D3C14F35BA71B137A128C6ABF5D7F23D2E4A9DB2E066640B46A3BDE",
         "entry": "createSource"
       },
       "capabilities": {
@@ -3714,8 +3713,8 @@
         "language": "en",
         "adult": false,
         "author": "HunterToon Team",
-        "description": "Vortex Scans (vortexscans.org) - English manhwa source served by the public api.vortexscans.org API: latest-updated catalogue, search, 54 site genres and ONGOING/COMPLETED/HIATUS status filters, the full chapter list of every series in one call and the reader pages from the storage host. Comic series only (MANHWA/MANGA); paid chapters are listed as locked and expose no pages.",
-        "changelog": "v1.0.1: fail closed - HTTP 403/429 and broken API payloads now propagate to the app instead of being shown as an empty catalogue, and a failed genres request is no longer cached as a partial taxonomy. v1.0.0: new source. Public API (no Cloudflare, no login): /api/query for home/search/filters (seriesType=MANHWA,MANGA, genreIds, seriesStatus), /api/post for the series sheet, /api/chapters for the complete chapter list (201 for Solo Leveling, 641 for Tower of God) and /api/chapter for the reader images.",
+        "description": "Vortex Scans (vortexscans.org) - English manhwa source served by the public api.vortexscans.org API: latest-updated catalogue, search, 54 site genres and ONGOING/COMPLETED/HIATUS status filters, the full chapter list of every series in one call and the reader pages from the public chapter page (storage host). Comic series only (MANHWA/MANGA); paid chapters are listed as locked and expose no pages. No User-Agent is hardcoded; config.user_agent is used when present.",
+        "changelog": "v1.0.2: reader pages now come from the server-rendered chapter page instead of the auth-gated /api/chapter endpoint (locked chapters expose no pages); category chips that send ONGOING/COMPLETED/HIATUS as the genre now route to the status filter; the fixed User-Agent was removed and config.user_agent is used when present. v1.0.1: fail closed - HTTP 403/429 and broken API payloads now propagate to the app instead of being shown as an empty catalogue, and a failed genres request is no longer cached as a partial taxonomy. v1.0.0: new source. Public API (no Cloudflare, no login): /api/query for home/search/filters (seriesType=MANHWA,MANGA, genreIds, seriesStatus), /api/post for the series sheet, /api/chapters for the complete chapter list (201 for Solo Leveling, 641 for Tower of God) and /api/chapter for the reader images.",
         "ai_translation": false
       },
       "display": {
@@ -3788,7 +3787,7 @@
       "id": "mangafire",
       "sid": 167,
       "name": "MangaFire",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "enabled": true,
       "status": "beta",
       "base_url": "https://mangafire.to",
@@ -3803,7 +3802,7 @@
       },
       "script": {
         "url": "sources/mangafire/source.js",
-        "sha256": "179CD3E9A152906B7E911811E6F379F61F9C82549949C214D0F3EB4DECF0CB1E",
+        "sha256": "282435DE17D2AEF14159B1D8F4A016E90C02657ADC442A5BCC6166738147E0BB",
         "entry": "createSource"
       },
       "capabilities": {
@@ -3827,7 +3826,7 @@
         "adult": false,
         "author": "HunterToon Team",
         "description": "MangaFire - English manga, manhwa and manhua catalogue (mangafire.to). The source reads the site's signed, AES-GCM encrypted /api/v2 endpoints; the short-lived HMAC/AES keys are captured at runtime from the live polyfill bundle and never hardcoded. Every list/search/filter request asks for safe titles only and excludes the blocked adult/deviant taxonomy ids; details, chapters and reader pages re-check rating, genres, themes, demographics and tags (fail closed). Reader pages come from the site CDN and require the site Referer; no User-Agent is hardcoded and config.user_agent is used when present.",
-        "changelog": "v1.0.1: إضافة إعادة محاولة一次 على استجابة HTTP 403 لطلبات القائمة والبحث والفلترة، بحيث لا يتحول 403 مؤقت أو رمز منتهي الصلاحية إلى قائمة فارغة بصمت. التقاط المفاتيح وقت التشغيل من polyfill الموقع، بدون UA أو كوكيز ثابتة، حظر المحتوى غير الآمن مع استبعاد 10 معرفات، فحص fail-closed على التفاصيل والفصول والقراءة.",
+        "changelog": "v1.0.2: the app's merged category chips send type names (manga/manhwa/manhua) as the genre parameter; getFilteredManga now routes those to types[] so the manhwa/manhua/manga category lists load instead of returning empty. v1.0.1: إعادة محاولة واحدة على استجابة HTTP 403 لطلبات القائمة والبحث والفلترة، بحيث لا يتحول 403 مؤقت أو رمز منتهي الصلاحية إلى قائمة فارغة بصمت. التقاط المفاتيح وقت التشغيل من polyfill الموقع، بدون UA أو كوكيز ثابتة، حظر المحتوى غير الآمن مع استبعاد 10 معرفات، فحص fail-closed على التفاصيل والفصول والقراءة.",
         "ai_translation": false
       },
       "display": {

@@ -80,6 +80,14 @@ const BLOCKED = /^(Adult|Boys Love|Ecchi|Girls Love|Hentai|Mature|Smut|Incest|Lo
   console.log("filtered:", filtered.length, filtered[0] && filtered[0].title);
   assert(filtered.length > 0, "genre/type filter returns results");
 
+  const typeManhwa = await src.getFilteredManga({ type: "manhwa", page: 1 });
+  const genreManhwa = await src.getFilteredManga({ genre: "manhwa", page: 1 });
+  console.log("type=manhwa:", typeManhwa.length, "| genre=manhwa:", genreManhwa.length);
+  assert(genreManhwa.length > 0 && genreManhwa.map((m) => m.detailUrl).join() === typeManhwa.map((m) => m.detailUrl).join(),
+    "category chip manhwa (passed as genre) matches the manhwa type filter");
+  const genreManhua = await src.getFilteredManga({ genre: "Manhua", page: 1 });
+  assert(genreManhua.length > 0, "category chip manhua (passed as genre) returns titles");
+
   const themeFiltered = await src.getFilteredManga({ genre: "Magic", page: 1 });
   console.log("theme filtered:", themeFiltered.length, themeFiltered[0] && themeFiltered[0].title);
   assert(themeFiltered.length > 0, "theme taxonomy resolves");
