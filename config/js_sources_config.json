@@ -1,8 +1,8 @@
 {
-  "version": "1.75.0",
+  "version": "1.76.0",
   "schema_version": 3,
   "runtime_api_version": "1.0",
-  "manifest_version": "2026.12.27.1",
+  "manifest_version": "2026.12.27.2",
   "generated_at": "2026-09-04T14:30:00Z",
   "last_updated": "2026-12-27T00:00:00Z",
   "sid_policy": "Stable 3-digit numeric source id (101-999). Assigned once, NEVER changed, NEVER reused after removal. Use for favorites/history/settings keys in app & server.",
@@ -3787,7 +3787,7 @@
       "id": "mangafire",
       "sid": 167,
       "name": "MangaFire",
-      "version": "1.0.2",
+      "version": "1.0.3",
       "enabled": true,
       "status": "beta",
       "base_url": "https://mangafire.to",
@@ -3802,7 +3802,7 @@
       },
       "script": {
         "url": "sources/mangafire/source.js",
-        "sha256": "282435DE17D2AEF14159B1D8F4A016E90C02657ADC442A5BCC6166738147E0BB",
+        "sha256": "E4E455DD7A68BFE2B045B6ABCD8901D2F9A42E4394565609A5C313D12EA1F314",
         "entry": "createSource"
       },
       "capabilities": {
@@ -3825,8 +3825,8 @@
         "language": "en",
         "adult": false,
         "author": "HunterToon Team",
-        "description": "MangaFire - English manga, manhwa and manhua catalogue (mangafire.to). The source reads the site's signed, AES-GCM encrypted /api/v2 endpoints; the short-lived HMAC/AES keys are captured at runtime from the live polyfill bundle and never hardcoded. Every list/search/filter request asks for safe titles only and excludes the blocked adult/deviant taxonomy ids; details, chapters and reader pages re-check rating, genres, themes, demographics and tags (fail closed). Reader pages come from the site CDN and require the site Referer; no User-Agent is hardcoded and config.user_agent is used when present.",
-        "changelog": "v1.0.2: the app's merged category chips send type names (manga/manhwa/manhua) as the genre parameter; getFilteredManga now routes those to types[] so the manhwa/manhua/manga category lists load instead of returning empty. v1.0.1: إعادة محاولة واحدة على استجابة HTTP 403 لطلبات القائمة والبحث والفلترة، بحيث لا يتحول 403 مؤقت أو رمز منتهي الصلاحية إلى قائمة فارغة بصمت. التقاط المفاتيح وقت التشغيل من polyfill الموقع، بدون UA أو كوكيز ثابتة، حظر المحتوى غير الآمن مع استبعاد 10 معرفات، فحص fail-closed على التفاصيل والفصول والقراءة.",
+        "description": "MangaFire - English manga, manhwa and manhua catalogue (mangafire.to). The source reads the site's signed, AES-GCM encrypted /api/v2 endpoints; the short-lived HMAC/AES keys and the per-build vrf token prefix are captured at runtime from the live polyfill bundle and never hardcoded. Every list/search/filter request asks for safe titles only and excludes the blocked adult/deviant taxonomy ids; details, chapters and reader pages re-check rating, genres, themes, demographics and tags (fail closed). Reader pages come from the site CDN and require the site Referer; no User-Agent is hardcoded and config.user_agent is used when present.",
+        "changelog": "v1.0.3: إصلاح توقيع الطلبات بعد تغيّر بناء الموقع: بادئة رمز vrf لم تعد ثابتة (kd0) بل تُستخرج الآن وقت التشغيل من polyfill الموقع عبر دالة التوقيع الخاصة به (ihs حالياً)، مع تنفيذ crypto.subtle.sign داخل البيئة المعزولة لاستدعاء المُوقّع الحي وإضافة خصائص URL اللازمة له؛ المفاتيح وبادئة vrf تُلتقط من الموقع ولا تُكتب في الكود، وأي فشل في التقاطها يرمي خطأ واضحاً بدل قوائم فارغة. v1.0.2: the app's merged category chips send type names (manga/manhwa/manhua) as the genre parameter; getFilteredManga now routes those to types[] so the manhwa/manhua/manga category lists load instead of returning empty. v1.0.1: إعادة محاولة واحدة على استجابة HTTP 403 لطلبات القائمة والبحث والفلترة، بحيث لا يتحول 403 مؤقت أو رمز منتهي الصلاحية إلى قائمة فارغة بصمت. التقاط المفاتيح وقت التشغيل من polyfill الموقع، بدون UA أو كوكيز ثابتة، حظر المحتوى غير الآمن مع استبعاد 10 معرفات، فحص fail-closed على التفاصيل والفصول والقراءة.",
         "ai_translation": false
       },
       "display": {
@@ -3844,7 +3844,7 @@
       "id": "mangabz",
       "sid": 168,
       "name": "MangaBZ",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "enabled": true,
       "status": "beta",
       "base_url": "https://mangabz.com",
@@ -3859,7 +3859,7 @@
       },
       "script": {
         "url": "sources/mangabz/source.js",
-        "sha256": "9BE33DAC1503D0FAD28649AEFE2E34D7E1455F08FCCF3A5E328A27381CD6DAC3",
+        "sha256": "CF0059CAD86FFFC2ED358DA52D71B27AAA94CFDF47FDB99352F4C4FE48EEF009",
         "entry": "createSource"
       },
       "capabilities": {
@@ -3881,8 +3881,8 @@
         "language": "zh",
         "adult": false,
         "author": "HunterToon Team",
-        "description": "MangaBZ - الصينية للمانغا والمانهوا (mangabz.com). صفحات HTML عادية: كتالوج /manga-list-<genre>-<status>-<sort>/، بحث /search?title=، تفاصيل /<id>bz/ وفصول /m<cid>/. صور الفصول تأتي من chapterimage.ashx بتوقيع عرض يُقرأ من صفحة الفصل وقت الطلب، وصور image.mangabz.com تحتاج صفحة الفصل كـ Referer. مصدر آمن فقط fail-closed: لا يوجد تقييم محتوى ولا تصنيف للبالغين في الموقع، لذلك يُقبل العمل فقط إذا كان يحمل قائمة تصنيفات غير فارغة ومن التصنيفات التسعة العادية فقط، مع خلو العنوان والوصف والمؤلفين وعناوين الفصول من قائمة حظر الكلمات للبالغين/المنحرف (النسخة الخام والمضغوطة). الأعمال بلا تصنيفات أو بتصنيفات غير معروفة تُرفض أيضاً؛ التفاصيل والفصول والقراءة ترمي blocked_content. لا UA ثابت: يُرسل config.user_agent فقط عند وجوده.",
-        "changelog": "v1.0.0: مصدر جديد MangaBZ (mangabz.com). الرئيسية/القائمة من كتالوج مرتب بالتحديث، بحث، فلترة 9 تصنيفات + حالتين (مستمر/مكتمل)، تفاصيل بكل الفصول المخفية والظاهرة، وقراءة كاملة عبر chapterimage.ashx مع فك PACKER يدوياً بدون eval وترتيب الصفحات وReferer الفصل للصور. حماية آمنة فقط fail-closed: فحص كل بطاقة عبر صفحة تفاصيلها (ذاكرة مؤقتة، تزامن 6)، رفض الأعمال بلا تصنيفات أو بتصنيف غير معروف أو بكلمات للبالغين في العنوان/الوصف/المؤلف/عناوين الفصول (raw + مضغوط)، ورفض صريح blocked_content على التفاصيل والفصول والقراءة. بدون UA أو مفاتيح أو كوكيز ثابتة.",
+        "description": "MangaBZ - الصينية للمانغا والمانهوا (mangabz.com). صفحات HTML عادية: كتالوج /manga-list-<genre>-<status>-<sort>/، بحث /search?title=، تفاصيل /<id>bz/ وفصول /m<cid>/. يدعم قالب سطح المكتب وقالب الجوال (الذي يختاره الموقع حسب User-Agent): صور الفصول من chapterimage.ashx بتوقيع عرض على سطح المكتب، أو من قائمة newImgs المضمّنة في صفحة الفصل على الجوال مع فك PACKER يدوياً، وصور image.mangabz.com تحتاج صفحة الفصل كـ Referer. مصدر آمن فقط fail-closed: لا يوجد تقييم محتوى ولا تصنيف للبالغين في الموقع، لذلك يُقبل العمل فقط إذا كان يحمل قائمة تصنيفات غير فارغة ومن التصنيفات التسعة العادية فقط، مع خلو العنوان والوصف والمؤلفين وعناوين الفصول من قائمة حظر الكلمات للبالغين/المنحرف (النسخة الخام والمضغوطة). الأعمال بلا تصنيفات أو بتصنيفات غير معروفة تُرفض أيضاً؛ التفاصيل والفصول والقراءة ترمي blocked_content. لا UA ثابت: يُرسل config.user_agent فقط عند وجوده.",
+        "changelog": "v1.0.1: إصلاح القوائم الفارغة على الجوال: الموقع يقدّم قالباً مختلفاً عند إرسال User-Agent جوال (بطاقات manga-i-list-item/manga-item، تفاصيل detail-main-*، وفصول تتضمن صور newImgs داخل PACKER بلا نداء chapterimage.ashx)، فأصبح المصدر يفك القالبين مع الحفاظ على الفحص الآمن fail-closed، ويرفض القوائم غير المعروفة بخطأ parse_error بدل نتيجة فارغة صامتة. v1.0.0: مصدر جديد MangaBZ (mangabz.com). الرئيسية/القائمة من كتالوج مرتب بالتحديث، بحث، فلترة 9 تصنيفات + حالتين (مستمر/مكتمل)، تفاصيل بكل الفصول المخفية والظاهرة، وقراءة كاملة عبر chapterimage.ashx مع فك PACKER يدوياً بدون eval وترتيب الصفحات وReferer الفصل للصور. حماية آمنة فقط fail-closed: فحص كل بطاقة عبر صفحة تفاصيلها (ذاكرة مؤقتة، تزامن 6)، رفض الأعمال بلا تصنيفات أو بتصنيف غير معروف أو بكلمات للبالغين في العنوان/الوصف/المؤلف/عناوين الفصول (raw + مضغوط)، ورفض صريح blocked_content على التفاصيل والفصول والقراءة. بدون UA أو مفاتيح أو كوكيز ثابتة.",
         "ai_translation": false
       },
       "display": {

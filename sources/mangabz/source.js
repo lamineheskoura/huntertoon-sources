@@ -2,9 +2,12 @@
 //
 // Plain server-rendered HTML: catalogue /manga-list-<genre>-<status>-<sort>/,
 // search /search?title=..., detail /<id>bz/ and chapter reader /m<cid>/.
-// Reader pages come from chapterimage.ashx (PACKER-packed JS listing two
-// image URLs per odd page, authorised by the chapter page's view signature);
-// the images on image.mangabz.com require the chapter page as Referer.
+// The site serves different markup to desktop and mobile User-Agents, so
+// list, search, detail and chapter parsers accept both layouts. Desktop
+// readers fetch chapterimage.ashx (PACKER-packed JS listing two image URLs
+// per odd page, authorised by the chapter page's view signature); mobile
+// readers carry the full signed image list inline in packed newImgs. The
+// images on image.mangabz.com require the chapter page as Referer.
 //
 // Safe-only source, fail closed. The site has no content rating and no adult
 // genre: adult works either carry no genres or ordinary genre labels. So a
@@ -140,7 +143,7 @@ function createSource(api, config) {
 
   function shouldPropagate(e) {
     var message = String((e && e.message) || e || "");
-    return /^(rate_limited:|HTTP 403|waf_block|cloudflare_blocked)/.test(message);
+    return /^(rate_limited:|HTTP 403|waf_block|cloudflare_blocked|parse_error:)/.test(message);
   }
 
   async function request(url, opts) {
@@ -321,12 +324,26 @@ function createSource(api, config) {
 
   // ---- list / detail parsing --------------------------------------------
 
+  function pushCard(out, seen, mid, title, cover, status) {
+    if (!mid || !title || seen[mid]) return;
+    seen[mid] = true;
+    out.push({
+      mid: mid,
+      title: title,
+      coverUrl: cover,
+      detailUrl: baseUrl + "/" + mid + "bz/",
+      contentType: "manga",
+      status: status || ""
+    });
+  }
+
   function parseListCards(html) {
+    var text = String(html || "");
     var out = [];
     var seen = {};
     var re = /<div class="mh-item">([\s\S]*?)<p class="chapter">([\s\S]*?)<\/p>/g;
     var m;
-    while ((m = re.exec(String(html || "")))) {
+    while ((m = re.exec(text))) {
       var body = m[1];
       var chapterBlock = m[2];
       var hrefM = /href="(?:https?:\/\/[^"\/]+)?\/(\d+)bz\/?"/i.exec(body);
@@ -350,24 +367,83 @@ function createSource(api, config) {
       var status = "";
       var stM = /<span[^>]*>([\s\S]*?)<\/span>/i.exec(chapterBlock);
       if (stM) status = stripHtml(stM[1]);
-      seen[mid] = true;
-      out.push({
-        mid: mid,
-        title: title,
-        coverUrl: cover,
-        detailUrl: baseUrl + "/" + mid + "bz/",
-        contentType: "manga",
-        status: status
-      });
+      pushCard(out, seen, mid, title, cover, status);
     }
+
+    // Mobile catalogue cards.
+    var mobileRe = /<div\b([^>]*class="[^"]*\bmanga-i-list-item\b[^"]*"[^>]*)>([\s\S]*?)<\/div>/gi;
+    while ((m = mobileRe.exec(text))) {
+      var attrs = m[1];
+      var card = m[2];
+      var idM = /mid="(\d+)"/i.exec(attrs) || /href="\/(\d+)bz\/?"/i.exec(card);
+      if (!idM) continue;
+      var mTitleM = /<p[^>]*class="[^"]*manga-i-list-title[^"]*"[^>]*>([\s\S]*?)<\/p>/i.exec(card);
+      if (!mTitleM) continue;
+      var mTitle = stripHtml(mTitleM[1]);
+      var mCover = "";
+      var mImg = /<img\b[^>]*class="[^"]*manga-i-cover[^"]*"[^>]*>/i.exec(card) ||
+        /<img\b[^>]*>/i.exec(card);
+      if (mImg) {
+        var mSrc = /src="([^"]+)"/i.exec(mImg[0]);
+        if (mSrc) mCover = makeAbsolute(mSrc[1]);
+      }
+      pushCard(out, seen, idM[1], mTitle, mCover, "");
+    }
+
+    // Mobile search result cards.
+    var anchorRe = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
+    while ((m = anchorRe.exec(text))) {
+      var aAttrs = m[1];
+      var classM = /class="([^"]*)"/i.exec(aAttrs);
+      if (!classM || !/(?:^|\s)manga-item(?:\s|$)/.test(classM[1])) continue;
+      var aIdM = /href="\/(\d+)bz\/?"/i.exec(aAttrs);
+      if (!aIdM) continue;
+      var aBody = m[2];
+      var aTitleM = /<p[^>]*class="[^"]*manga-item-title[^"]*"[^>]*>([\s\S]*?)<\/p>/i.exec(aBody);
+      if (!aTitleM) continue;
+      var aTitle = stripHtml(aTitleM[1]);
+      var aCover = "";
+      var aImg = /<img\b[^>]*class="[^"]*manga-item-cover[^"]*"[^>]*>/i.exec(aBody) ||
+        /<img\b[^>]*>/i.exec(aBody);
+      if (aImg) {
+        var aSrc = /src="([^"]+)"/i.exec(aImg[0]);
+        if (aSrc) aCover = makeAbsolute(aSrc[1]);
+      }
+      pushCard(out, seen, aIdM[1], aTitle, aCover, "");
+    }
+
     return out;
+  }
+
+  function chapterNumberFromTitle(chapterTitle) {
+    var numM = /第\s*(\d+(?:\.\d+)?)\s*(?:話|话|卷|章|回)/.exec(chapterTitle);
+    if (!numM) numM = /^(\d+(?:\.\d+)?)\s*(?:話|话|卷|章|回)/.exec(chapterTitle);
+    if (!numM) numM = /^(\d+(?:\.\d+)?)$/.exec(chapterTitle);
+    return numM ? numM[1] : "0";
+  }
+
+  function collectAuthors(block, authors) {
+    var aRe = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
+    var am;
+    while ((am = aRe.exec(block))) {
+      if (!/\/search\?/.test(am[1])) continue;
+      var author = stripHtml(am[2]);
+      if (author && authors.indexOf(author) === -1) authors.push(author);
+    }
   }
 
   function parseDetail(html, mid) {
     var text = String(html || "");
+    var mobileTitleM = /<p[^>]*class="[^"]*detail-main-title[^"]*"[^>]*>([\s\S]*?)<\/p>/i.exec(text);
+    var mobileSubM = /<p[^>]*class="[^"]*detail-main-subtitle[^"]*"[^>]*>([\s\S]*?)<\/p>/i.exec(text);
+    var isMobile = !!(mobileTitleM || mobileSubM || /class="[^"]*\bdetail-list-item\b[^"]*"/i.test(text));
+
     var title = "";
-    var titleM = /<p[^>]*class="[^"]*detail-info-title[^"]*"[^>]*>([\s\S]*?)<\/p>/i.exec(text);
-    if (titleM) title = stripHtml(titleM[1]);
+    if (mobileTitleM) title = stripHtml(mobileTitleM[1]);
+    if (!title) {
+      var titleM = /<p[^>]*class="[^"]*detail-info-title[^"]*"[^>]*>([\s\S]*?)<\/p>/i.exec(text);
+      if (titleM) title = stripHtml(titleM[1]);
+    }
     if (!title) {
       var ogTitle = /<meta[^>]+property="og:title"[^>]+content="([^"]+)"/i.exec(text) ||
         /<meta[^>]+content="([^"]+)"[^>]+property="og:title"/i.exec(text);
@@ -383,7 +459,8 @@ function createSource(api, config) {
     }
 
     var cover = "";
-    var coverTag = /<img\b[^>]*class="[^"]*detail-info-cover[^"]*"[^>]*>/i.exec(text);
+    var coverTag = /<img\b[^>]*class="[^"]*detail-bar-img[^"]*"[^>]*>/i.exec(text) ||
+      /<img\b[^>]*class="[^"]*detail-info-cover[^"]*"[^>]*>/i.exec(text);
     if (coverTag) {
       var coverSrc = /src="([^"]+)"/i.exec(coverTag[0]);
       if (coverSrc) cover = makeAbsolute(coverSrc[1]);
@@ -399,36 +476,54 @@ function createSource(api, config) {
     if (tipM) tip = tipM[1];
 
     var authors = [];
-    var aRe = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
-    var am;
-    while ((am = aRe.exec(tip))) {
-      if (!/\/search\?/.test(am[1])) continue;
-      var author = stripHtml(am[2]);
-      if (author && authors.indexOf(author) === -1) authors.push(author);
-    }
+    collectAuthors(isMobile ? (mobileSubM ? mobileSubM[1] : "") : tip, authors);
     if (!authors.length) {
-      var auM = /作者：\s*([\s\S]*?)(?:<\/span>|狀態：|$)/.exec(tip);
+      var auSource = isMobile ? (mobileSubM ? mobileSubM[1] : "") : tip;
+      var auM = /作者：\s*([\s\S]*?)(?:<\/span>|狀態：|$)/.exec(auSource);
       if (auM) {
-        var plainAuthor = stripHtml(auM[1]);
+        var plainAuthor = stripHtml(auM[1].replace(/<a\b[^>]*>[\s\S]*?<\/a>/gi, " "));
         if (plainAuthor) authors.push(plainAuthor);
       }
     }
 
     var status = "";
-    var statusM = /狀態：\s*(?:<[^>]+>\s*)*([^<]+)/.exec(tip);
-    if (statusM) status = stripHtml(statusM[1]);
+    if (isMobile) {
+      var mStatusM = /<span[^>]*class="[^"]*detail-list-left[^"]*"[^>]*>([\s\S]*?)<\/span>/i.exec(text);
+      if (mStatusM) status = stripHtml(mStatusM[1]);
+    }
+    if (!status) {
+      var statusM = /狀態：\s*(?:<[^>]+>\s*)*([^<]+)/.exec(tip);
+      if (statusM) status = stripHtml(statusM[1]);
+    }
     if (SITE_STATUS[status]) status = SITE_STATUS[status];
 
     var genres = [];
-    var gRe = /<span[^>]*class="[^"]*\bitem\b[^"]*"[^>]*>([\s\S]*?)<\/span>/gi;
-    var gm;
-    while ((gm = gRe.exec(tip))) {
-      var genre = stripHtml(gm[1]);
-      if (genre && genres.indexOf(genre) === -1) genres.push(genre);
+    if (isMobile) {
+      var sub = mobileSubM ? mobileSubM[1] : "";
+      var gIdx = sub.indexOf("題材：");
+      if (gIdx < 0) gIdx = sub.indexOf("題材:");
+      if (gIdx >= 0) {
+        var gBlock = sub.slice(gIdx + 3);
+        var mgRe = /<span\b[^>]*>([\s\S]*?)<\/span>/gi;
+        var mg;
+        while ((mg = mgRe.exec(gBlock))) {
+          var mGenre = stripHtml(mg[1]);
+          if (mGenre && genres.indexOf(mGenre) === -1) genres.push(mGenre);
+        }
+      }
+    } else {
+      var gRe = /<span[^>]*class="[^"]*\bitem\b[^"]*"[^>]*>([\s\S]*?)<\/span>/gi;
+      var gm;
+      while ((gm = gRe.exec(tip))) {
+        var genre = stripHtml(gm[1]);
+        if (genre && genres.indexOf(genre) === -1) genres.push(genre);
+      }
     }
 
     var description = "";
-    var descM = /<p[^>]*class="[^"]*detail-info-content[^"]*"[^>]*>([\s\S]*?)<\/p>/i.exec(text);
+    var descM = (isMobile
+      ? /<p[^>]*class="[^"]*detail-main-content[^"]*"[^>]*>([\s\S]*?)<\/p>/i.exec(text)
+      : /<p[^>]*class="[^"]*detail-info-content[^"]*"[^>]*>([\s\S]*?)<\/p>/i.exec(text));
     if (descM) {
       var rawDesc = descM[1].replace(
         /<a\b[^>]*class="[^"]*fold_(?:open|close)[^"]*"[^>]*>[\s\S]*?<\/a>/gi,
@@ -458,11 +553,9 @@ function createSource(api, config) {
       if (pM) pages = parseInt(pM[1], 10) || 0;
       var chapterTitle = stripHtml(inner.replace(/<span\b[^>]*>[\s\S]*?<\/span>/gi, " "));
       if (!chapterTitle) continue;
-      var numM = /第\s*(\d+(?:\.\d+)?)\s*(?:話|话|卷|章|回)/.exec(chapterTitle);
-      if (!numM) numM = /^(\d+(?:\.\d+)?)\s*(?:話|话|卷|章|回)/.exec(chapterTitle);
       seenCh[href] = true;
       chapters.push({
-        number: numM ? numM[1] : "0",
+        number: chapterNumberFromTitle(chapterTitle),
         title: chapterTitle,
         views: 0,
         url: makeAbsolute(href),
@@ -471,6 +564,33 @@ function createSource(api, config) {
         isFiller: false,
         _pages: pages
       });
+    }
+
+    if (isMobile) {
+      var mChRe = /<div\b[^>]*class="[^"]*\bdetail-list-item\b[^"]*"[^>]*>\s*<a\b([^>]*)>([\s\S]*?)<\/a>\s*<\/div>/gi;
+      var mc;
+      while ((mc = mChRe.exec(text))) {
+        var mAttrs = mc[1];
+        var ink = mc[2];
+        var mHrefM = /href="([^"]+)"/.exec(mAttrs);
+        if (!mHrefM) continue;
+        var mHref = mHrefM[1];
+        if (!/^\/m\d+\//.test(mHref)) continue;
+        if (seenCh[mHref]) continue;
+        var mChTitle = stripHtml(ink);
+        if (!mChTitle) continue;
+        seenCh[mHref] = true;
+        chapters.push({
+          number: chapterNumberFromTitle(mChTitle),
+          title: mChTitle,
+          views: 0,
+          url: makeAbsolute(mHref),
+          isLocked: false,
+          date: "",
+          isFiller: false,
+          _pages: 0
+        });
+      }
     }
 
     return {
@@ -590,12 +710,30 @@ function createSource(api, config) {
     return out;
   }
 
+  function pageHasClass(html, token) {
+    var re = /class="([^"]*)"/gi;
+    var m;
+    while ((m = re.exec(html))) {
+      if (m[1].split(/\s+/).indexOf(token) !== -1) return true;
+    }
+    return false;
+  }
+
+  function isRecognizedEmptyListPage(html, url) {
+    if (pageHasClass(html, "mh-list") || pageHasClass(html, "manga-i-list")) return true;
+    if (/\/search\?/.test(url) && pageHasClass(html, "search-bar") && /id="txtKeywords"/.test(html)) return true;
+    return false;
+  }
+
   async function fetchCardList(url) {
     var res = await request(url);
     var html = res.body || "";
     var cards = parseListCards(html);
     if (!cards.length && /just a moment|attention required|cf-chl|challenge-platform/i.test(html)) {
       throw new Error("cloudflare_blocked: " + url);
+    }
+    if (!cards.length && !isRecognizedEmptyListPage(html, url)) {
+      throw new Error("parse_error: unrecognized mangabz list markup for " + url);
     }
     return filterSafeCards(cards);
   }
@@ -631,6 +769,42 @@ function createSource(api, config) {
       }
     }
     return p;
+  }
+
+  function parseMobileImageList(body) {
+    var text = String(body || "");
+    if (/eval\(function\(p,a,c,k,e,d\)/.test(text)) {
+      var unpacked = unpackPacker(text);
+      if (!unpacked) throw new Error("mangabz: could not unpack mobile chapter page");
+      text = unpacked;
+    }
+    text = text.replace(/\\'/g, "'").replace(/\\"/g, '"').replace(/\\\//g, "/");
+    var arrM = /\bnewImgs\s*=\s*\[([\s\S]*?)\]/.exec(text);
+    if (!arrM) return [];
+    var urls = [];
+    var seen = {};
+    var re = /["']([^"']+)["']/g;
+    var m;
+    while ((m = re.exec(arrM[1]))) {
+      var raw = decodeEntities(m[1]).trim();
+      if (!/^(?:https?:)?\/\//i.test(raw)) continue;
+      var url = makeAbsolute(raw);
+      if (!url || seen[url]) continue;
+      seen[url] = true;
+      urls.push(url);
+    }
+    return urls;
+  }
+
+  function chapterTitleFromPage(html) {
+    var ctitle = stripHtml(grabVar(html, "MANGABZ_CTITLE"));
+    if (ctitle) return ctitle;
+    var titleM = /<title>([\s\S]*?)<\/title>/i.exec(String(html || ""));
+    if (!titleM) return "";
+    var raw = stripHtml(titleM[1]);
+    var parts = raw.split("_");
+    if (parts.length >= 3) return parts.slice(1, -1).join("_").trim();
+    return raw;
   }
 
   function parseImagePage(body, fallbackCid, page) {
@@ -704,18 +878,26 @@ function createSource(api, config) {
     var chapterUrl = baseUrl + "/m" + cid + "/";
     var res = await request(chapterUrl);
     var html = res.body || "";
-    var mid = grabVar(html, "MANGABZ_MID") || grabVar(html, "COMIC_MID");
-    var pageCid = grabVar(html, "MANGABZ_CID") || cid;
+    var mid = grabVar(html, "MANGABZ_MID") || grabVar(html, "COMIC_MID") || grabVar(html, "mid");
+    var pageCid = grabVar(html, "MANGABZ_CID") || grabVar(html, "cid") || cid;
     var sign = grabVar(html, "MANGABZ_VIEWSIGN");
     var dt = grabVar(html, "MANGABZ_VIEWSIGN_DT");
     var count = parseInt(grabVar(html, "MANGABZ_IMAGE_COUNT"), 10);
-    var chapterTitle = stripHtml(grabVar(html, "MANGABZ_CTITLE"));
+    var chapterTitle = chapterTitleFromPage(html);
     if (!mid || !/^\d+$/.test(mid)) throw new Error("mangabz: missing manga id for " + chapterUrl);
     await ensureSafeMid(mid, inputUrl || chapterUrl);
     if (chapterTitle && matchesBlocked(chapterTitle)) {
       throw new Error("blocked_content: " + (inputUrl || chapterUrl));
     }
-    if (!sign || !dt) throw new Error("mangabz: missing view signature for " + chapterUrl);
+
+    if (!sign || !dt) {
+      var inlineUrls = parseMobileImageList(html);
+      if (!inlineUrls.length) {
+        throw new Error("mangabz: missing view signature or inline images for " + chapterUrl);
+      }
+      lastChapterUrl = chapterUrl;
+      return { imageUrls: inlineUrls, chapterTitle: chapterTitle };
+    }
     if (!isFinite(count) || count <= 0) throw new Error("mangabz: no pages for " + chapterUrl);
 
     var pages = [];

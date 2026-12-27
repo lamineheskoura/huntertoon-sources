@@ -3,9 +3,10 @@
 // The site drives its catalogue through /api/v2. Every request is signed with
 // a short-lived vrf token (HMAC-SHA256 over "<ts>\n<path?query>") and success
 // answers come back AES-256-GCM encrypted (x-enc: 1) as raw DEFLATE JSON.
-// Both raw keys are captured at runtime from the live homepage's polyfill
-// bundle (crypto.subtle.importKey shim) and cached per isolate; no key,
-// cookie or user agent is hardcoded here.
+// Both raw keys and the per-build vrf token prefix are captured at runtime
+// from the live homepage's polyfill bundle (crypto.subtle.importKey shim plus
+// the bundle's own signing export) and cached per isolate; no key, cookie or
+// user agent is hardcoded here.
 //
 // Safe-only source: every list/search/filter asks the API for safe titles and
 // excludes the adult/deviant taxonomy server-side. List rows are re-checked
@@ -840,7 +841,7 @@ function createSource(api, config) {
       G.clearTimeout = function () {};
       G.setInterval = function () { return 2; };
       G.clearInterval = function () {};
-      (0, eval)(code);
+      return (0, eval)(code);
     } finally {
       G.setTimeout = saved.setTimeout;
       G.clearTimeout = saved.clearTimeout;
@@ -924,7 +925,17 @@ function createSource(api, config) {
     var tail = src.lastIndexOf("export{");
     if (tail >= 0) {
       var end = src.indexOf("}", tail);
-      if (end > 0) src = src.slice(0, tail) + src.slice(end + 1);
+      if (end > 0) {
+        var spec = src.slice(tail + 7, end);
+        var parts = spec.split(",");
+        var members = [];
+        for (var pi = 0; pi < parts.length; pi++) {
+          var kv = parts[pi].split(/\s+as\s+/);
+          if (!kv[0]) continue;
+          members.push((kv[1] || kv[0]).trim() + ":" + kv[0].trim());
+        }
+        src = src.slice(0, tail) + "return {" + members.join(",") + "};" + src.slice(end + 1);
+      }
     }
     return src;
   }
@@ -932,17 +943,17 @@ function createSource(api, config) {
   function evalBundle(code) {
     var wrapped = "(function(){\"use strict\";\n" + code + "\n}).call(undefined);";
     try {
-      evalInert(wrapped);
+      return evalInert(wrapped);
     } catch (e) {
       var syntaxError = (typeof HostSyntaxError === "function" && e instanceof HostSyntaxError) ||
         (e && e.name === "SyntaxError") ||
         /number literal|bigint|expected 'of' or 'in'/i.test(String(e && e.message));
       if (!syntaxError) throw e;
-      evalInert("(function(){\"use strict\";\n" + stripBigIntLiterals(code) + "\n}).call(undefined);");
+      return evalInert("(function(){\"use strict\";\n" + stripBigIntLiterals(code) + "\n}).call(undefined);");
     }
   }
 
-  function captureWithShims(code, cfg, build) {
+  async function captureWithShims(code, cfg, build) {
     var HostString = String;
     var hasOwn = Object.prototype.hasOwnProperty;
     var saved = HostObject.create(null);
@@ -1153,7 +1164,29 @@ function createSource(api, config) {
       set("Blob", function (parts, opts) { this.size = 0; this.type = (opts && opts.type) || ""; });
       set("Response", function () {});
       set("AbortController", function () { this.signal = {}; this.abort = function () {}; });
-      set("URL", function (u) { this.href = String(u); this.toString = function () { return this.href; }; });
+      set("URL", function (u, base) {
+        var s = String(u);
+        if (base && !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(s)) {
+          var bs = String(base);
+          var bm = bs.match(/^([a-zA-Z][a-zA-Z0-9+.-]*:)\/\/([^\/?#]*)([^?#]*)/);
+          if (bm) {
+            if (s.charAt(0) === "/") s = bm[1] + "//" + bm[2] + s;
+            else s = bm[1] + "//" + bm[2] + bm[3].replace(/[^\/]*$/, "") + s;
+          }
+        }
+        var m = s.match(/^([a-zA-Z][a-zA-Z0-9+.-]*:)\/\/([^\/?#]*)([^?#]*)(\?[^#]*)?(#.*)?$/);
+        this.href = s;
+        this.protocol = m ? m[1] : "";
+        this.host = m ? m[2] : "";
+        this.hostname = m ? m[2].replace(/:\d+$/, "") : "";
+        var pm = m ? m[2].match(/:(\d+)$/) : null;
+        this.port = pm ? pm[1] : "";
+        this.pathname = m ? (m[3] || "/") : s.split("?")[0].split("#")[0];
+        this.search = m && m[4] ? m[4] : "";
+        this.hash = m && m[5] ? m[5] : "";
+        this.origin = this.protocol + "//" + this.host;
+        this.toString = function () { return this.href; };
+      });
       set("performance", { now: function () { return Date.now(); } });
       set("queueMicrotask", function () {});
       set("setImmediate", function () { return 1; });
@@ -1180,7 +1213,22 @@ function createSource(api, config) {
             } catch (e) {}
             return HostPromise.resolve({ type: "secret", algorithm: algorithm, usages: usages || [] });
           },
-          sign: function () { return HostPromise.resolve(new HostArrayBuffer(32)); },
+          sign: function (algorithm, key, data) {
+            try {
+              var alg = "";
+              if (algorithm && algorithm.name != null) alg = "" + algorithm.name;
+              else if (algorithm != null) alg = "" + algorithm;
+              var bytes = hostBytesOf(data);
+              if (alg === "HMAC" && captured["HMAC"] && bytes) {
+                var sig = hmacSha256Pure(captured["HMAC"], bytes);
+                var buf = new HostArrayBuffer(32);
+                var view = new HostUint8Array(buf);
+                for (var si = 0; si < 32; si++) view[si] = sig[si];
+                return HostPromise.resolve(buf);
+              }
+            } catch (e) {}
+            return HostPromise.resolve(new HostArrayBuffer(32));
+          },
           verify: function () { return HostPromise.resolve(false); },
           encrypt: function () { return HostPromise.resolve(new HostArrayBuffer(0)); },
           decrypt: function () { return HostPromise.resolve(new HostArrayBuffer(0)); },
@@ -1191,7 +1239,22 @@ function createSource(api, config) {
           generateKey: function () { return HostPromise.resolve({}); }
         }
       });
-      evalBundle(code);
+      var mod = evalBundle(code);
+      var vrfPrefix = "";
+      if (mod && typeof mod.a === "function") {
+        try {
+          var signed = mod.a(
+            { url: "/api/v2/me", method: "get", headers: {} },
+            function (x) { return x && x.url ? x.url : ""; }
+          );
+          if (signed && typeof signed.then === "function") signed = await signed;
+          var sm = String((signed && signed.url) || "").match(/[?&]vrf=([^&]+)/);
+          if (sm) {
+            var dot = sm[1].indexOf(".");
+            if (dot > 0) vrfPrefix = sm[1].slice(0, dot);
+          }
+        } catch (e) {}
+      }
     } finally {
       restoreGlobals();
     }
@@ -1200,7 +1263,8 @@ function createSource(api, config) {
     if (!hmac || hmac.length !== 32 || !aes || aes.length !== 32) {
       throw new Error("mangafire: secure keys were not captured");
     }
-    return { hmac: hmac, aes: aes };
+    if (!vrfPrefix) throw new Error("mangafire: vrf prefix was not captured");
+    return { hmac: hmac, aes: aes, vrfPrefix: vrfPrefix };
   }
 
   // ---- runtime keys / signed API -----------------------------------------
@@ -1260,11 +1324,11 @@ function createSource(api, config) {
     return hmacSha256Pure(keyBytes, dataBytes);
   }
 
-  async function signVrf(keyBytes, pathWithQuery) {
+  async function signVrf(keyBytes, pathWithQuery, prefix) {
     var ts = Math.floor(nowMs() / 600000).toString(36);
     var digest = await hmacSha256(keyBytes, utf8Bytes(ts + "\n" + pathWithQuery));
     var sig = bytesToBase64Url(digest).slice(0, 16);
-    return "kd0." + ts + "." + sig;
+    return prefix + "." + ts + "." + sig;
   }
 
   function bodyBytes(body) {
@@ -1299,7 +1363,7 @@ function createSource(api, config) {
   async function apiGet(pathWithQuery, referer) {
     for (var attempt = 0; attempt < 2; attempt++) {
       var keys = await loadKeys(attempt > 0);
-      var token = await signVrf(keys.hmac, pathWithQuery);
+      var token = await signVrf(keys.hmac, pathWithQuery, keys.vrfPrefix);
       var sep = pathWithQuery.indexOf("?") >= 0 ? "&" : "?";
       var url = baseUrl + pathWithQuery + sep + "vrf=" + token;
       var res = await httpGet(url, apiHeaders(referer));

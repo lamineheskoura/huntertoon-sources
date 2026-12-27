@@ -171,7 +171,8 @@ const BLOCKED = /^(Adult|Boys Love|Ecchi|Girls Love|Hentai|Mature|Smut|Incest|Lo
   // when config.user_agent is empty.
   const apiRequests = requests.filter((r) => r.url.includes("/api/v2/"));
   assert(apiRequests.length > 0, "API requests recorded");
-  assert(apiRequests.every((r) => /[?&]vrf=kd0\./.test(r.url)), "every API request is signed");
+  assert(apiRequests.every((r) => /[?&]vrf=[a-z0-9]{3}\.[0-9a-z]+\.[A-Za-z0-9_-]{16}/.test(r.url)),
+    "every API request is signed");
   const listRequests = apiRequests.filter((r) => /\/api\/v2\/titles\?/.test(r.url));
   assert(listRequests.length > 0, "list requests recorded");
   assert(listRequests.every((r) => /content_ratings%5B%5D=safe/.test(r.url)), "list calls request safe rating");

@@ -137,6 +137,92 @@ function plainImagePage(cid, paths) {
     `for(var i=0;i<pvalue.length;i++){pvalue[i]=pix+pvalue[i]+'?cid=${cid}&key=k123&uk='}return pvalue}`;
 }
 
+// ---------- mobile fixtures (same markup the site serves to mobile UAs) ----------
+
+const MOBILE_SAFE_DETAIL = `<html><head><title>鬼滅之刃漫畫_鬼滅之刃在線閱讀</title></head><body>
+<img src="https://cover.mangabz.com/1/73/20191206092901_180x240_25.jpg" class="detail-bar-img">
+<div class="detail-main">
+  <p class="detail-main-title"> 鬼滅之刃 </p>
+  <p class="detail-main-subtitle">
+    <span class="block">作者：<a href="/search?title=x&language=1&f=2"><span>吾峠呼世晴</span></a></span>
+    <span class="block">題材：<span>熱血</span>
+<span>冒險</span>
+  </p>
+  <p class="detail-main-content">時值日本大正時期。
+立志成為獵鬼人的炭治郎踏上了旅程。</p>
+</div>
+<div class="detail-list-title"><span class="detail-list-left">連載中</span><a class="detail-list-right sort-2">倒序</a></div>
+<div class="detail-list">
+  <div class="detail-list-item" ><a href="/m271588/" >
+    2                </a></div>
+  <div class="detail-list-item" ><a href="/m119637/" >
+    第12.5話 特別篇                </a></div>
+  <div class="detail-list-item" ><a href="/m119636/" >
+    番外篇試看                </a></div>
+</div></body></html>`;
+
+const MOBILE_NAMED_DETAIL = `<html><body>
+<img src="https://cover.mangabz.com/1/279/20191218165531_180x240_24.jpg" class="detail-bar-img">
+<p class="detail-main-title">租借女友</p>
+<p class="detail-main-subtitle">
+  <span class="block">作者：<a href="/search?title=x&language=1&f=2"><span>宮島禮吏</span></a></span>
+  <span class="block">題材：<span>戀愛</span>
+</p>
+<p class="detail-main-content">女朋友、借我一下漫畫。</p>
+<div class="detail-list">
+  <div class="detail-list-item" ><a href="/m545481/" >452</a></div>
+  <div class="detail-list-item" ><a href="/m514405/" >即使無法成為你的特別</a></div>
+</div></body></html>`;
+
+const MOBILE_ADULT_DETAIL = `<html><body>
+<img src="https://cover.mangabz.com/49/48527/20260814145159_180x240_15.jpg" class="detail-bar-img">
+<p class="detail-main-title">淪陷於炮友無法自拔的百合瑟瑟短篇集</p>
+<p class="detail-main-subtitle">
+  <span class="block">作者：<a href="/search?title=x&language=1&f=2"><span>遮二無二</span></a></span>
+  <span class="block">題材：\t\t</p>
+<p class="detail-main-content">淪陷於炮友無法自拔的百合瑟瑟短篇集</p>
+<div class="detail-list-title"><span class="detail-list-left">連載中</span></div>
+<div class="detail-list"><div class="detail-list-item"><a href="/m511314/">you</a></div></div>
+</body></html>`;
+
+function mobileListHtml(cards) {
+  return `<div class="manga-i-list">${cards.map((c) =>
+    `<div class="manga-i-list-item" mid="${c.id}">` +
+    `<a href="/${c.id}bz/"><img src="https://cover.mangabz.com/1/${c.id}/cover.jpg" class="manga-i-cover"></a>` +
+    `<p class="manga-i-list-title">${c.title}</p>` +
+    `<p class="manga-i-list-subtitle">簡介</p></div>`).join("")}</div>`;
+}
+
+function mobileSearchHtml(cards) {
+  return `<div class="manga-list">${cards.map((c) =>
+    `<a href="/${c.id}bz/" class="manga-item">` +
+    `<img src="https://cover.mangabz.com/1/${c.id}/cover.jpg" class="manga-item-cover">` +
+    `<p class="manga-item-title">${c.title}</p>` +
+    `<p class="manga-item-subtitle">作者：作者甲</p>` +
+    `<p class="manga-item-subtitle">題材：<span>熱血</span></p></a>`).join("")}</div>`;
+}
+
+const MOBILE_EMPTY_SEARCH = `<html><body>
+<div class="search-bar"><form><input type="search" id="txtKeywords" value="none"></form></div>
+<script>$('.manga-i-list-item img').css('height', 1);</script></body></html>`;
+
+// Real PACKER layout, with words at base62 indexes 36..40 ("A".."E") so
+// digits and lowercase letters inside URLs are never mistaken for tokens.
+const MOBILE_PACKED_WORDS = new Array(41).fill("");
+MOBILE_PACKED_WORDS[36] = "var";
+MOBILE_PACKED_WORDS[37] = "newImgs";
+MOBILE_PACKED_WORDS[38] = "https://image.mangabz.com/1/73/10344/1_a.jpg?cid=10344&key=k1&type=1";
+MOBILE_PACKED_WORDS[39] = "https://image.mangabz.com/1/73/10344/2_b.jpg?cid=10344&key=k1&type=1";
+MOBILE_PACKED_WORDS[40] = "https://image.mangabz.com/1/73/10344/3_c.jpg?cid=10344&key=k1&type=1";
+const MOBILE_CHAPTER_PACKED = "eval(function(p,a,c,k,e,d){e=function(c){return(c<a?\"\":e(parseInt(c/a)))+((c=c%a)>35?String.fromCharCode(c+29):c.toString(36))};if(!''.replace(/^/,String)){while(c--)d[e(c)]=k[c]||e(c);k=[function(e){return d[e]}];e=function(){return'\\\\w+'};c=1;};while(c--)if(k[c])p=p.replace(new RegExp('\\\\b'+e(c)+'\\\\b','g'),k[c]);return p;}('A B=[\\'C\\',\\'D\\',\\'E\\'];',62,41,'" + MOBILE_PACKED_WORDS.join("|") + "'.split('|'),0,{}))";
+
+function mobileChapterHtml(o) {
+  const title = o.title || "第1話";
+  return `<html><head><title>鬼滅之刃漫畫_${title}_鬼滅之刃漫畫在線閱讀</title><script>
+  var mid = "${o.mid}"; var cid = "${o.cid}"; var MANGABZ_MID=${o.mid}; var MANGABZ_CID=${o.cid};
+  </script></head><body>${o.body === undefined ? MOBILE_CHAPTER_PACKED : o.body}</body></html>`;
+}
+
 function response(status, body, headers) {
   return {
     ok: status >= 200 && status < 300,
@@ -173,7 +259,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const m = manifest.sources.mangabz;
   check(!!m, "manifest has sources.mangabz");
   if (m) {
-    eq(m.version, "1.0.0", "manifest mangabz version");
+    eq(m.version, "1.0.1", "manifest mangabz version");
     eq(m.sid, 168, "manifest mangabz sid");
     eq(m.script.url, "sources/mangabz/source.js", "manifest script url");
     eq(m.script.entry, "createSource", "manifest script entry");
@@ -438,6 +524,147 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     };
     const src6 = createSource(api6, { base_url: BASE });
     await rejects(() => src6.getChapterContent({ url: BASE + "/m10345/" }), /^blocked_content: /, "explicit chapter title refused");
+  }
+
+  // ---------- mobile layout: list, search, detail, reader ----------
+  {
+    const mobileRoutes = {
+      [BASE + "/manga-list-0-0-2/"]: response(200, mobileListHtml([
+        { id: 73, title: "鬼滅之刃" },
+        { id: 48527, title: "淪陷於炮友無法自拔的百合瑟瑟短篇集" },
+      ])),
+      [BASE + "/manga-list-31-0-10/"]: response(200, mobileListHtml([{ id: 73, title: "鬼滅之刃" }])),
+      [BASE + "/search?title=" + encodeURIComponent("鬼滅") + "&page=1"]: response(200, mobileSearchHtml([
+        { id: 73, title: "鬼滅之刃" },
+        { id: 888, title: "本子合集" },
+      ])),
+      [BASE + "/search?title=" + encodeURIComponent("none") + "&page=1"]: response(200, MOBILE_EMPTY_SEARCH),
+      [BASE + "/73bz/"]: response(200, MOBILE_SAFE_DETAIL),
+      [BASE + "/279bz/"]: response(200, MOBILE_NAMED_DETAIL),
+      [BASE + "/48527bz/"]: response(200, MOBILE_ADULT_DETAIL),
+    };
+    const mobileCalls = [];
+    const mobileApi = {
+      now: () => 1700000000000,
+      http: async (url) => {
+        mobileCalls.push(url);
+        return mobileRoutes[url] || response(404, "missing");
+      },
+    };
+    const msrc = createSource(mobileApi, { base_url: BASE });
+
+    const mhome = await msrc.getHomepageManga({ page: 1 });
+    eq(mhome.length, 1, "mobile homepage keeps only safe card");
+    eq(mhome[0].title, "鬼滅之刃", "mobile homepage card title");
+    eq(mhome[0].coverUrl, "https://cover.mangabz.com/1/73/cover.jpg", "mobile homepage cover");
+    eq(mhome[0].detailUrl, BASE + "/73bz/", "mobile homepage detailUrl");
+    check(mobileCalls.indexOf(BASE + "/48527bz/") === -1, "mobile list pre-screens blocked title");
+
+    const mfiltered = await msrc.getFilteredManga({ genre: "熱血", page: 1 });
+    eq(mfiltered.length, 1, "mobile filtered list parses");
+    eq(mfiltered[0].title, "鬼滅之刃", "mobile filtered title");
+
+    const msearch = await msrc.search({ query: "鬼滅", page: 1 });
+    eq(msearch.length, 1, "mobile search parses cards and filters blocked title");
+    eq(msearch[0].title, "鬼滅之刃", "mobile search title");
+    eq(msearch[0].coverUrl, "https://cover.mangabz.com/1/73/cover.jpg", "mobile search cover");
+    eq((await msrc.search({ query: "none", page: 1 })).length, 0, "recognized empty mobile search returns []");
+
+    const msafe = await msrc.getMangaDetails({ url: BASE + "/73bz/" });
+    eq(msafe.title, "鬼滅之刃", "mobile detail title");
+    eq(msafe.coverUrl, "https://cover.mangabz.com/1/73/20191206092901_180x240_25.jpg", "mobile detail cover");
+    eq(msafe.genres.join(","), "熱血,冒險", "mobile detail genres");
+    eq(msafe.status, "Ongoing", "mobile detail status mapped");
+    check(msafe.description.indexOf("立志成為獵鬼人") !== -1, "mobile detail description");
+    eq(msafe.chapters.length, 3, "mobile detail chapters parsed");
+    eq(msafe.chapters[0].title, "2", "mobile bare numeric chapter title");
+    eq(msafe.chapters[0].number, "2", "mobile bare numeric chapter number");
+    eq(msafe.chapters[0].url, BASE + "/m271588/", "mobile chapter url");
+    eq(msafe.chapters[1].number, "12.5", "mobile decimal chapter number");
+    eq(msafe.chapters[2].number, "0", "mobile named extra chapter number");
+    check(!("contentRating" in msafe), "mobile detail omits contentRating");
+
+    const mnamed = await msrc.getMangaDetails({ url: BASE + "/279bz/" });
+    eq(mnamed.chapters[0].number, "452", "mobile numeric chapter number");
+    eq(mnamed.chapters[1].title, "即使無法成為你的特別", "mobile named chapter title");
+    eq(mnamed.chapters[1].number, "0", "mobile named chapter number falls back to 0");
+    await rejects(() => msrc.getMangaDetails({ url: BASE + "/48527bz/" }),
+      /^blocked_content: https:\/\/mangabz\.com\/48527bz\/$/, "mobile unsafe empty-genre work refused");
+
+    const mobileAuthorBad = createSource({
+      now: () => 1700000000000,
+      http: async () => response(200, MOBILE_SAFE_DETAIL.replace("吾峠呼世晴", "變態紳士")),
+    }, { base_url: BASE });
+    await rejects(() => mobileAuthorBad.getMangaDetails({ url: BASE + "/73bz/" }), /^blocked_content: /,
+      "mobile author keyword parsed and refused");
+
+    // Unrecognized markup must surface a parse error, never a silent [].
+    const badApi = {
+      now: () => 1700000000000,
+      http: async () => response(200, "<html><body>maintenance</body></html>"),
+    };
+    const badSrc = createSource(badApi, { base_url: BASE });
+    await rejects(() => badSrc.getHomepageManga({ page: 1 }), /^parse_error: /,
+      "unrecognized list markup propagates parse_error");
+    await rejects(() => badSrc.search({ query: "鬼滅", page: 1 }), /^parse_error: /,
+      "unrecognized search markup propagates parse_error");
+  }
+
+  // ---------- mobile chapter reader ----------
+  {
+    const reqs = [];
+    const api = {
+      now: () => 1700000000000,
+      http: async (url, opts) => {
+        reqs.push({ url, headers: opts.headers });
+        if (url === BASE + "/73bz/") return response(200, MOBILE_SAFE_DETAIL);
+        if (url === BASE + "/m10344/") return response(200, mobileChapterHtml({ mid: 73, cid: 10344 }));
+        if (url === BASE + "/m10345/") return response(200, mobileChapterHtml({ mid: 73, cid: 10345, title: "成人·課程" }));
+        if (url === BASE + "/m10346/") return response(200, mobileChapterHtml({ mid: 73, cid: 10346, body: "" }));
+        return response(404, "missing");
+      },
+    };
+    const src = createSource(api, { base_url: BASE });
+    const content = await src.getChapterContent({ url: BASE + "/m10344/" });
+    eq(content.kind, "image", "mobile chapter kind image");
+    eq(content.chapterTitle, "第1話", "mobile chapter title from page title");
+    eq(content.imageUrls.length, 3, "mobile inline images parsed");
+    eq(content.imageUrls[0], "https://image.mangabz.com/1/73/10344/1_a.jpg?cid=10344&key=k1&type=1",
+      "mobile image 1 from packed newImgs");
+    eq(content.imageUrls[1], "https://image.mangabz.com/1/73/10344/2_b.jpg?cid=10344&key=k1&type=1",
+      "mobile image 2 order");
+    eq(content.imageUrls[2], "https://image.mangabz.com/1/73/10344/3_c.jpg?cid=10344&key=k1&type=1",
+      "mobile image 3 order");
+    check(reqs.every((r) => r.url.indexOf("chapterimage.ashx") === -1),
+      "mobile reader never calls chapterimage.ashx");
+    const chapterCall = reqs.find((r) => r.url === BASE + "/m10344/");
+    check(chapterCall && chapterCall.headers["Referer"] === BASE + "/", "mobile chapter request has site referer");
+    check(chapterCall && !("User-Agent" in chapterCall.headers), "mobile chapter request omits empty UA");
+    const ih = src.getImageHeaders({ url: content.imageUrls[0] });
+    eq(ih.Referer, BASE + "/m10344/", "mobile image referer = chapter URL");
+    check(!("User-Agent" in ih), "mobile image headers omit empty UA");
+    eq((await src.getChapterPages({ url: BASE + "/m10344/" })).length, 3, "mobile getChapterPages returns inline pages");
+
+    await rejects(() => src.getChapterContent({ url: BASE + "/m10345/" }), /^blocked_content: /,
+      "mobile explicit chapter title refused");
+    await rejects(() => src.getChapterContent({ url: BASE + "/m10346/" }),
+      /missing view signature or inline images/, "missing mobile inline images is explicit");
+
+    const reqsUa = [];
+    const uaApi = {
+      now: () => 1700000000000,
+      http: async (url, opts) => {
+        reqsUa.push({ url, headers: opts.headers });
+        if (url === BASE + "/73bz/") return response(200, MOBILE_SAFE_DETAIL);
+        if (url === BASE + "/m10344/") return response(200, mobileChapterHtml({ mid: 73, cid: 10344 }));
+        return response(404, "missing");
+      },
+    };
+    const uaSrc = createSource(uaApi, { base_url: BASE, user_agent: "MobileTestUA/1.0" });
+    await uaSrc.getChapterContent({ url: BASE + "/m10344/" });
+    check(reqsUa.every((r) => r.headers["User-Agent"] === "MobileTestUA/1.0"),
+      "mobile config.user_agent sent on every request");
+    eq(uaSrc.getImageHeaders({})["User-Agent"], "MobileTestUA/1.0", "mobile config.user_agent returned for images");
   }
 
   // ---------- browse error propagation ----------
