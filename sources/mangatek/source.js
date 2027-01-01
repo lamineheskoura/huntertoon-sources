@@ -1300,18 +1300,14 @@ function createSource(api, config) {
   }
 
   // Gate-mode unlock shape: {success, imageUrls:"iv:ct:tag" (hex), key} —
-  // mirrors viewer Lx/nx (AES-GCM over ct||tag, key = raw bytes of hex key).
+  // matches the runtime aesGcmDecrypt bridge (ivHex:ctHex:tagHex, raw key hex).
   async function decryptPagesBlob(imageUrlsStr, keyHex) {
     try {
       if (!imageUrlsStr || !keyHex) return null;
       var parts = String(imageUrlsStr).split(":");
       if (parts.length !== 3) return null;
-      var iv = hexToBytes(parts[0]);
-      var ct = hexToBytes(parts[1]);
-      var tag = hexToBytes(parts[2]);
-      if (!iv.length || !ct.length || !tag.length) return null;
-      var blob = ovBytesToB64(joinBytes(ct, tag));
-      var parsed = await aesDecrypt(blob, String(keyHex));
+      if (!hexToBytes(parts[0]).length || !hexToBytes(parts[1]).length || !hexToBytes(parts[2]).length) return null;
+      var parsed = await aesDecrypt(parts[0] + ":" + parts[1] + ":" + parts[2], String(keyHex));
       if (!parsed) return null;
       if (typeof parsed === "string") {
         try { parsed = JSON.parse(parsed); } catch (eParse) { return null; }
@@ -1772,11 +1768,23 @@ function createSource(api, config) {
           try {
             var unlocked = await unlockOverlayContent(props.chapterId, props.unlockToken, html);
             if (unlocked) {
-              return buildOverlayContent(
-                imageUrls,
-                unlocked.overlayData,
-                unlocked.pageOffset
-              );
+              if (unlocked.pagesList && unlocked.pagesList.length) {
+                var fullUrls = [];
+                for (var gp = 0; gp < unlocked.pagesList.length; gp++) {
+                  var pu = processImageUrl(unlocked.pagesList[gp]);
+                  if (pu) fullUrls.push(pu);
+                }
+                if (fullUrls.length >= imageUrls.length) {
+                  return { kind: "image", imageUrls: fullUrls };
+                }
+              }
+              if (unlocked.overlayData) {
+                return buildOverlayContent(
+                  imageUrls,
+                  unlocked.overlayData,
+                  unlocked.pageOffset
+                );
+              }
             }
           } catch (eUnlock) {}
         }

@@ -1,17 +1,19 @@
 function createSource(api, config) {
-  var baseUrl = (config && config.base_url) || "https://olympustaff.com";
+  var baseUrl = ((config && config.base_url) || "https://fareeqx.com").replace(/\/+$/, "");
   var selectors = (config && config.selectors) || {};
-
-  var userAgent = (config && config.user_agent) || "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36";
+  var configHeaders = (config && config.headers) || {};
+  var userAgent = configHeaders["User-Agent"] || (config && config.user_agent) || "";
+  var imageReferer = (config && config.image_referer) || baseUrl + "/";
 
   var defaultHeaders = {
-    "User-Agent": userAgent,
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     "Accept-Language": "ar,en-US;q=0.9,en;q=0.8",
     "Referer": baseUrl + "/",
   };
+  if (userAgent) defaultHeaders["User-Agent"] = userAgent;
+  for (var hk in configHeaders) defaultHeaders[hk] = configHeaders[hk];
 
-  var lastChapterUrl = baseUrl + "/";
+  var lastChapterUrl = imageReferer;
   var defaultGenres = [
     "أكشن", "تشويق", "دراما", "خيال", "فنتازيا", "خيال علمي",
     "رومانسي", "كوميديا", "سوبر", "إثارة", "رعب", "مدرسة",
@@ -26,6 +28,7 @@ function createSource(api, config) {
   }
 
   async function fetchHtml(url, extraHeaders) {
+    url = canonicalizeHost(String(url || "").trim());
     var headers = {};
     for (var k in defaultHeaders) headers[k] = defaultHeaders[k];
     if (extraHeaders) {
@@ -36,12 +39,18 @@ function createSource(api, config) {
     return html;
   }
 
+  function canonicalizeHost(url) {
+    if (!url) return "";
+    return String(url).replace(/^https?:\/\/(?:www\.)?olympustaff\.com(?=[\/?#]|$)/i, baseUrl);
+  }
+
   function makeAbsolute(url) {
     if (!url) return "";
-    if (url.indexOf("http") === 0) return url;
-    if (url.indexOf("//") === 0) return "https:" + url;
-    if (url.indexOf("/") === 0) return baseUrl + url;
-    return baseUrl + "/" + url;
+    url = String(url).trim();
+    if (url.indexOf("http") === 0) return canonicalizeHost(url);
+    if (url.indexOf("//") === 0) return canonicalizeHost("https:" + url);
+    if (url.indexOf("/") === 0) return canonicalizeHost(baseUrl + url);
+    return canonicalizeHost(baseUrl + "/" + url);
   }
 
   async function tryText(html, selectorStr) {
@@ -82,8 +91,8 @@ function createSource(api, config) {
 
     for (var i = 0; i < items.length; i++) {
       var item = items[i];
-      var href = await tryAttr(item.html, opts.urlSel || "a", "href");
-      if (!href && item.attrs) href = item.attrs.href || "";
+      var href = (item.attrs && item.attrs.href) || "";
+      if (!href) href = await tryAttr(item.html, opts.urlSel || "a", "href");
       if (!href) continue;
       var detailUrl = makeAbsolute(href);
       if (seen[detailUrl]) continue;
@@ -94,6 +103,7 @@ function createSource(api, config) {
 
       var title = await tryText(item.html, opts.titleSel || "img");
       if (!title) title = (item.text || "").trim();
+      title = String(title || "").replace(/\s+/g, " ").trim();
 
       if (title) {
         mangas.push({
@@ -112,6 +122,9 @@ function createSource(api, config) {
     var seenUrls = {};
     var page = 1;
     var maxPages = 100;
+    var cleanDetail = String(detailUrl || "").replace(/[?#].*$/, "").replace(/\/+$/, "");
+    var seriesMatch = cleanDetail.match(/\/series\/([^\/]+)$/i);
+    var seriesBase = seriesMatch ? baseUrl + "/series/" + seriesMatch[1] : "";
 
     while (page <= maxPages) {
       var url = page === 1 ? detailUrl : detailUrl + "?page=" + page;
@@ -131,36 +144,57 @@ function createSource(api, config) {
       for (var c = 0; c < cards.length; c++) {
         try {
           var card = cards[c];
-          var link = await tryAttr(card.html, "a", "href");
-          var chapterUrl = makeAbsolute(link);
+          var buyTarget = await api.cssAttr(card.html, "a.chapter-link, a", "data-bs-target");
+          var isLocked = buyTarget === "#buyModel" ||
+            (card.html && (card.html.indexOf("#buyModel") !== -1 || /class="[^"]*\blocked\b/i.test(card.html)));
+          if (!isLocked) {
+            var lockSel = sel("chapter_locked", ".status-badge.locked, .locked, .fa-lock, .paywall, .premium");
+            if (lockSel) {
+              var locked = await api.cssText(card.html, lockSel);
+              isLocked = !!locked;
+            }
+          }
+
+          var link = await tryAttr(card.html, "a.chapter-link, a", "href");
+          var rawLink = String(link || "").trim();
+          var numAttr = sel("chapter_number_attr", "data-number");
+          var chapterNumber = String((card.attrs && card.attrs[numAttr]) || "").trim();
+          if (!chapterNumber && rawLink) {
+            var nm = rawLink.match(/\/(\d+(?:\.\d+)?)(?:[/?#]|$)/);
+            if (nm) chapterNumber = nm[1];
+          }
+          if (!chapterNumber || chapterNumber === "0") chapterNumber = "0";
+
+          var chapterUrl = "";
+          if (rawLink && rawLink !== "#" && rawLink.indexOf("#") !== 0) {
+            chapterUrl = makeAbsolute(rawLink);
+          }
+          if (!chapterUrl && seriesBase && chapterNumber !== "0") {
+            chapterUrl = seriesBase + "/" + chapterNumber;
+          }
           if (!chapterUrl || seenUrls[chapterUrl]) continue;
           seenUrls[chapterUrl] = true;
 
-          var numAttr = sel("chapter_number_attr", "data-number");
-          var chapterNumber = card.attrs[numAttr] || "0";
-
           var viewsAttr = sel("chapter_views_attr", "data-views");
-          var viewsStr = card.attrs[viewsAttr] || "0";
+          var viewsStr = (card.attrs && card.attrs[viewsAttr]) || "0";
           var views = parseInt(viewsStr, 10) || 0;
 
-          var dateSel = sel("chapter_date", ".chapter-date, .date, .meta-date");
           var date = "";
-          if (dateSel) date = await tryText(card.html, dateSel);
+          var dateSec = parseInt((card.attrs && card.attrs["data-date"]) || "", 10);
+          if (dateSec) {
+            var dateObj = new Date(dateSec * 1000);
+            if (!isNaN(dateObj.getTime())) date = dateObj.toISOString().slice(0, 10);
+          }
+          if (!date) {
+            var dateSel = sel("chapter_date", ".chapter-date, .date, .meta-date");
+            if (dateSel) date = await tryText(card.html, dateSel);
+          }
 
-          var lockSel = sel("chapter_locked", ".locked, .fa-lock, .paywall, .premium, .status-badge.locked");
-          var isLocked = false;
-          if (lockSel) {
-            var locked = await api.cssText(card.html, lockSel);
-            isLocked = !!locked;
-          }
-          if (!isLocked) {
-            var buyTarget = await api.cssAttr(card.html, "a", "data-bs-target");
-            isLocked = buyTarget === "#buyModel";
-          }
+          var title = await tryText(card.html, sel("chapter_title", ".chapter-title"));
 
           allChapters.push({
             number: chapterNumber,
-            title: "",
+            title: title,
             views: views,
             url: chapterUrl,
             isLocked: isLocked,
@@ -206,13 +240,15 @@ function createSource(api, config) {
       try {
         var query = (args && args.query) || "";
         if (!query.trim()) return [];
+        var page = (args && args.page) || 1;
 
-        var searchUrl = baseUrl + "/ajax/search?keyword=" + encodeURIComponent(query);
-        var html = await fetchHtml(searchUrl, { "X-Requested-With": "XMLHttpRequest" });
-        var listSel = sel("search_list", "a[href*='/series/']");
+        var searchUrl = baseUrl + "/search?keyword=" + encodeURIComponent(query.trim()) +
+          (page > 1 ? "&page=" + page : "");
+        var html = await fetchHtml(searchUrl);
+        var listSel = sel("search_list", "a.tx-card, .tx-card");
         return await toMangaList(html, listSel, {
-          titleSel: sel("search_title", "h4, h3, img"),
-          coverSel: sel("search_cover", "img"),
+          titleSel: sel("search_title", ".tx-card-title, h3"),
+          coverSel: sel("search_cover", ".tx-card-poster img, img"),
           urlSel: "a",
         });
       } catch (e) {
@@ -221,7 +257,7 @@ function createSource(api, config) {
     },
 
     async getMangaDetails(args) {
-      var url = (args && args.url) || "";
+      var url = canonicalizeHost(makeAbsolute((args && args.url) || ""));
       var html = await fetchHtml(url);
 
       var titleSel = sel("manga_title", "h1, meta[property='og:title']");
@@ -260,29 +296,36 @@ function createSource(api, config) {
 
     async getChapterPages(args) {
       try {
-        var chapterUrl = (args && args.url) || "";
-        lastChapterUrl = chapterUrl;
+        var chapterUrl = canonicalizeHost(makeAbsolute((args && args.url) || ""));
+        lastChapterUrl = chapterUrl || imageReferer;
         var html = await fetchHtml(chapterUrl);
-        var imgSel = sel("chapter_page_image", ".image_list .page-break img, .reading-content img");
+        var imgSel = sel("chapter_page_image", ".image_list .page-break img.manga-chapter-img, .image_list .page-break img, .reading-content img.manga-chapter-img");
         var images = await api.cssAll(html, imgSel);
         var urls = [];
 
         for (var i = 0; i < images.length; i++) {
-          var img = images[i];
-          var src = img.attrs.src || img.attrs["data-src"] || "";
-          src = src.trim();
+          var attrs = (images[i] && images[i].attrs) || {};
+          var candidates = [attrs.src, attrs["data-src"], attrs["data-lazy-src"], attrs["data-original"]];
+          var src = "";
+          for (var ci = 0; ci < candidates.length; ci++) {
+            var cand = String(candidates[ci] || "").trim();
+            if (!cand) continue;
+            var candLower = cand.toLowerCase();
+            if (candLower.indexOf("data:") === 0) continue;
+            if (candLower.indexOf("http") === 0 || candLower.indexOf("//") === 0 || candLower.charAt(0) === "/") {
+              src = cand;
+              break;
+            }
+          }
           if (!src) continue;
 
           var lower = src.toLowerCase();
           if (lower.indexOf(".svg") !== -1) continue;
           if (lower.indexOf(".gif") !== -1 && lower.indexOf("icon") !== -1) continue;
-          if (lower.indexOf("data:") === 0 && lower.indexOf("data:image") !== 0) continue;
 
-          if (lower.indexOf("http") === 0 || lower.indexOf("//") === 0 || lower.indexOf("/") === 0) {
-            var absolute = makeAbsolute(src);
-            if (urls.indexOf(absolute) === -1) {
-              urls.push(absolute);
-            }
+          var absolute = makeAbsolute(src);
+          if (absolute && urls.indexOf(absolute) === -1) {
+            urls.push(absolute);
           }
         }
         return urls;
@@ -304,6 +347,7 @@ function createSource(api, config) {
         var queryParams = [];
         if (genre) queryParams.push("genre=" + encodeURIComponent(genre));
         if (type) queryParams.push("type=" + encodeURIComponent(type));
+        if (args && args.state) queryParams.push("state=" + encodeURIComponent(args.state));
         queryParams.push("page=" + page);
 
         var url = baseUrl + "/series?" + queryParams.join("&");
@@ -323,23 +367,25 @@ function createSource(api, config) {
     async getGenresAndTypes() {
       try {
         var html = await fetchHtml(baseUrl + "/series");
-        var genreItems = await api.cssAll(html, "select#genre option, select[name='genre'] option");
+        var genreItems = await api.cssAll(html, "select[name='genre'] option, select#select_genre option, select#genre option");
         var genres = [];
         for (var i = 0; i < genreItems.length; i++) {
           var opt = genreItems[i];
-          var value = opt.attrs.value || "";
+          var rawVal = opt.attrs && opt.attrs.value;
+          var value = String(rawVal === undefined || rawVal === null ? (opt.text || "") : rawVal).trim();
           if (value && value !== "all") {
-            genres.push(opt.text || value);
+            genres.push(value);
           }
         }
 
-        var typeItems = await api.cssAll(html, "select#type option, select[name='type'] option");
+        var typeItems = await api.cssAll(html, "select[name='type'] option, select#select_type option, select#type option");
         var types = [];
         for (var i = 0; i < typeItems.length; i++) {
           var opt = typeItems[i];
-          var value = opt.attrs.value || "";
+          var rawVal = opt.attrs && opt.attrs.value;
+          var value = String(rawVal === undefined || rawVal === null ? (opt.text || "") : rawVal).trim();
           if (value && value !== "all") {
-            types.push(opt.text || value);
+            types.push(value);
           }
         }
 
@@ -358,19 +404,21 @@ function createSource(api, config) {
     },
 
     getImageHeaders() {
-      return {
-        "User-Agent": userAgent,
-        "Referer": lastChapterUrl || baseUrl + "/",
+      var referer = lastChapterUrl || imageReferer;
+      var headers = {
+        "Referer": canonicalizeHost(referer),
         "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
         "Accept-Language": "ar,en-US;q=0.9,en;q=0.8",
         "Sec-Fetch-Dest": "image",
         "Sec-Fetch-Mode": "no-cors",
         "Sec-Fetch-Site": "same-origin",
       };
+      if (userAgent) headers["User-Agent"] = userAgent;
+      return headers;
     },
 
     sanitizeCoverUrl(args) {
-      return (args && args.url) || "";
+      return canonicalizeHost((args && args.url) || "");
     },
   };
 }

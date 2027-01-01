@@ -1253,18 +1253,14 @@ function createSource(api, config) {
   }
 
   // Gate-mode unlock shape: {success, imageUrls:"iv:ct:tag" (hex), key} —
-  // mirrors viewer Lx/nx (AES-GCM over ct||tag, key = raw bytes of hex key).
+  // matches the runtime aesGcmDecrypt bridge (ivHex:ctHex:tagHex, raw key hex).
   async function decryptPagesBlob(imageUrlsStr, keyHex) {
     try {
       if (!imageUrlsStr || !keyHex) return null;
       var parts = String(imageUrlsStr).split(":");
       if (parts.length !== 3) return null;
-      var iv = hexToBytes(parts[0]);
-      var ct = hexToBytes(parts[1]);
-      var tag = hexToBytes(parts[2]);
-      if (!iv.length || !ct.length || !tag.length) return null;
-      var blob = ovBytesToB64(joinBytes(ct, tag));
-      var parsed = await aesDecrypt(blob, String(keyHex));
+      if (!hexToBytes(parts[0]).length || !hexToBytes(parts[1]).length || !hexToBytes(parts[2]).length) return null;
+      var parsed = await aesDecrypt(parts[0] + ":" + parts[1] + ":" + parts[2], String(keyHex));
       if (!parsed) return null;
       if (typeof parsed === "string") {
         try { parsed = JSON.parse(parsed); } catch (eParse) { return null; }
@@ -1627,6 +1623,53 @@ function createSource(api, config) {
     return urls;
   }
 
+  async function resolveChapterContent(args) {
+    var chapterUrl = makeAbsolute((args && args.url) || "");
+    lastChapterUrl = chapterUrl;
+    var html = await fetchHtml(chapterUrl);
+    var props = extractAstroProps(html, "imageUrls");
+    var imageUrls = extractImageUrlsFromProps(props || {});
+    if (!imageUrls.length) imageUrls = await extractPagesWithFallback(html);
+    var tm0 = props ? props.textMode : null;
+    if (tm0 === undefined || tm0 === null) tm0 = props ? props.text_mode : null;
+    var gateMode = props ? String(props.gateMode || props.gate_mode || "") : "";
+    var needUnlock = !!(props && props.chapterId && props.unlockToken) && (String(tm0 || "") === "overlay" || gateMode === "on");
+    if (needUnlock) {
+      try {
+        // Gate-mode: SSR props only carry the first visible pages; the full
+        // page list comes from /api/reader/pages (pending placeholders are decoys).
+        var gateUrls = await fetchGatePageUrls(props, html);
+        if (gateUrls.length > imageUrls.length) imageUrls = gateUrls;
+        var overlayData = null;
+        var pageOffset = Number(props.overlayPageOffset || props.overlay_page_offset || 0);
+        // Legacy path: blob embedded in SSR props (fixed key)
+        if (props.overlayBlob) {
+          try { overlayData = await decryptOverlayBlob(props.overlayBlob); } catch (eLegacy) {}
+        }
+        // New path: overlay_via_unlock — fetch blob from reader/unlock API
+        if (!overlayData) {
+          try {
+            var unlocked = await unlockOverlayContent(props.chapterId, props.unlockToken, html);
+            if (unlocked) {
+              if (unlocked.pagesList && unlocked.pagesList.length) {
+                var fullUrls = [];
+                for (var gp = 0; gp < unlocked.pagesList.length; gp++) {
+                  var pu = processImageUrl(unlocked.pagesList[gp]);
+                  if (pu) fullUrls.push(pu);
+                }
+                if (fullUrls.length >= imageUrls.length) return { kind: "image", imageUrls: fullUrls };
+              }
+              overlayData = unlocked.overlayData;
+              pageOffset = unlocked.pageOffset;
+            }
+          } catch (eUnlock) {}
+        }
+        if (overlayData) return buildOverlayContent(imageUrls, overlayData, pageOffset);
+      } catch (e) {}
+    }
+    return { kind: "image", imageUrls: imageUrls };
+  }
+
   return {
     requiresCloudflare: false,
 
@@ -1705,56 +1748,12 @@ function createSource(api, config) {
     },
 
     async getChapterPages(args) {
-      var chapterUrl = makeAbsolute((args && args.url) || "");
-      lastChapterUrl = chapterUrl;
-      return await extractPagesWithFallback(await fetchHtml(chapterUrl));
+      var content = await resolveChapterContent(args);
+      return content.imageUrls || [];
     },
 
     async getChapterContent(args) {
-      var chapterUrl = makeAbsolute((args && args.url) || "");
-      lastChapterUrl = chapterUrl;
-      var html = await fetchHtml(chapterUrl);
-      var props = extractAstroProps(html, "imageUrls");
-      var imageUrls = extractImageUrlsFromProps(props || {});
-      if (!imageUrls.length) imageUrls = await extractPagesWithFallback(html);
-      var tm0 = props ? props.textMode : null;
-      if (tm0 === undefined || tm0 === null) tm0 = props ? props.text_mode : null;
-      var gateMode = props ? String(props.gateMode || props.gate_mode || "") : "";
-      var needUnlock = !!(props && props.chapterId && props.unlockToken) && (String(tm0 || "") === "overlay" || gateMode === "on");
-      if (needUnlock) {
-        try {
-          // Gate-mode: SSR props only carry the first visible pages; the full
-          // page list comes from /api/reader/pages (pending placeholders are decoys).
-          var gateUrls = await fetchGatePageUrls(props, html);
-          if (gateUrls.length > imageUrls.length) imageUrls = gateUrls;
-          var overlayData = null;
-          var pageOffset = Number(props.overlayPageOffset || props.overlay_page_offset || 0);
-          // Legacy path: blob embedded in SSR props (fixed key)
-          if (props.overlayBlob) {
-            try { overlayData = await decryptOverlayBlob(props.overlayBlob); } catch (eLegacy) {}
-          }
-          // New path: overlay_via_unlock — fetch blob from reader/unlock API
-          if (!overlayData) {
-            try {
-              var unlocked = await unlockOverlayContent(props.chapterId, props.unlockToken, html);
-              if (unlocked) {
-                if (unlocked.pagesList && unlocked.pagesList.length) {
-                  var fullUrls = [];
-                  for (var gp = 0; gp < unlocked.pagesList.length; gp++) {
-                    var pu = processImageUrl(unlocked.pagesList[gp]);
-                    if (pu) fullUrls.push(pu);
-                  }
-                  if (fullUrls.length >= imageUrls.length) return { kind: "image", imageUrls: fullUrls };
-                }
-                overlayData = unlocked.overlayData;
-                pageOffset = unlocked.pageOffset;
-              }
-            } catch (eUnlock) {}
-          }
-          if (overlayData) return buildOverlayContent(imageUrls, overlayData, pageOffset);
-        } catch (e) {}
-      }
-      return { kind: "image", imageUrls: imageUrls };
+      return await resolveChapterContent(args);
     },
 
     async fetchMoreChapters() { return null; },
