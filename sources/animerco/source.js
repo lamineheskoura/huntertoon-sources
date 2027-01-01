@@ -1306,13 +1306,19 @@ function createSource(api, config) {
         var slow = String(serverUrl).toLowerCase();
         var isDirectMedia = slow.indexOf(".mp4") !== -1 || slow.indexOf(".m3u8") !== -1 || slow.indexOf(".mkv") !== -1;
         var keptDirect = incomingDirect || (isDirectMedia ? serverUrl : "");
+        var mediaCheck = String(keptDirect || serverUrl).toLowerCase();
+        var resolvedType = mediaCheck.indexOf(".m3u8") !== -1
+          ? "m3u8"
+          : (mediaCheck.indexOf(".mp4") !== -1 || mediaCheck.indexOf(".mkv") !== -1 ? "mp4" : "embed");
+        var refHost = serverUrl.match(/^(https?:\/\/[^\/]+)/i);
+        var embedRef = (refHost && u.indexOf("animerco") === -1) ? (refHost[1] + "/") : (baseUrl + "/");
         return {
           url: serverUrl,
           directUrl: keptDirect || serverUrl,
-          type: isDirectMedia ? "mp4" : "embed",
+          type: resolvedType,
           headers: {
             "User-Agent": userAgent,
-            "Referer": baseUrl + "/",
+            "Referer": embedRef,
             "Accept": "*/*",
             "Accept-Language": "ar,en-US;q=0.9,en;q=0.8"
           }

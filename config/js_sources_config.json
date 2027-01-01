@@ -1,10 +1,10 @@
 {
-  "version": "1.77.2",
+  "version": "1.77.3",
   "schema_version": 3,
   "runtime_api_version": "1.0",
-  "manifest_version": "2027.01.01.3",
-  "generated_at": "2027-01-01T20:20:00.352Z",
-  "last_updated": "2027-01-01T20:20:00.352Z",
+  "manifest_version": "2027.01.02.1",
+  "generated_at": "2027-01-01T23:13:01.020Z",
+  "last_updated": "2027-01-01T23:13:01.020Z",
   "sid_policy": "Stable 3-digit numeric source id (101-999). Assigned once, NEVER changed, NEVER reused after removal. Use for favorites/history/settings keys in app & server.",
   "min_app_version": "1.4.0",
   "repository": {
@@ -2036,7 +2036,7 @@
       "id": "animeslayer",
       "sid": 136,
       "name": "أنمي سلاير (AnimeSlayer)",
-      "version": "1.3.9",
+      "version": "1.3.10",
       "enabled": true,
       "status": "beta",
       "base_url": "https://anslayer.com/anime/public",
@@ -2051,7 +2051,7 @@
       },
       "script": {
         "url": "sources/animeslayer/source.js",
-        "sha256": "67729d6892dd85203c1960aba8aa9af2cc38f465fde9783d3cf16cc738054f58",
+        "sha256": "911de4b7a91900df7559f695a1ef5b332040d7140d6c84363229bd8d1aac7f55",
         "entry": "createSource"
       },
       "capabilities": {
@@ -2073,7 +2073,7 @@
         "adult": false,
         "author": "HunterToon Team",
         "description": "AnimeSlayer - Arabic anime source on anslayer.com public JSON API. Lists, search, details, episodes; muilt links expand via the official f2 mirror in ~0.15s, servers are listed as embeds and resolved on demand (mediafire/mixdrop/streamtape/drive direct, honest embed passthrough otherwise).",
-        "changelog": "v1.3.9: إصلاح بطء/اختفاء سيرفرات المشاهدة: كان fetchMuiltLinks يجرّب مرآة a-reslayer.com (~10s لكل محاولة) قبل المرآة الرسمية /la/public/api/f2 (~0.15s)، فتضيع مهلة العرض (10s) وتُعرض السيرفرات كـdeadline_untried. الآن تُستخدم المرآة الرسمية مباشرة، ولا تُجلب صفحات المضيفات أثناء فتح القائمة (الاستخراج عند الضغط في resolveServer)، مع تمرير embed صادق للمضيفات غير المدعومة مباشرة. أُزيل UA الثابت وFIREFOX_MOBILE ويُشتق UA من config.user_agent. إصلاح تصنيف mediafire كـmp4 وهمي عندما يحتوي الرابط على .mp4/file. تحقق حي: 6 سيرفرات في ~0.16s و3 سيرفرات لـ muilt في ~0.19s. v1.3.8: إصلاح اختفاء سيرفرات المشاهدة عند فشل رابط الفيديو المباشر: استخراج /get_video قد يرد status 500 أو content-type HTML، فكان السيرفر يُحذف بالكامل. الآن يُحتفظ بالـembed الأصلي ليعالجه مستخرج التطبيق، بدلاً من إسقاطه. تحقق حي: 4 سيرفرات محفوظة منها streamtape + resolveServer.",
+        "changelog": "v1.3.10: wire existing resolveOk() in resolveServer() for ok.ru embeds. v1.3.9: إصلاح بطء/اختفاء سيرفرات المشاهدة: كان fetchMuiltLinks يجرّب مرآة a-reslayer.com (~10s لكل محاولة) قبل المرآة الرسمية /la/public/api/f2 (~0.15s)، فتضيع مهلة العرض (10s) وتُعرض السيرفرات كـdeadline_untried. الآن تُستخدم المرآة الرسمية مباشرة، ولا تُجلب صفحات المضيفات أثناء فتح القائمة (الاستخراج عند الضغط في resolveServer)، مع تمرير embed صادق للمضيفات غير المدعومة مباشرة. أُزيل UA الثابت وFIREFOX_MOBILE ويُشتق UA من config.user_agent. إصلاح تصنيف mediafire كـmp4 وهمي عندما يحتوي الرابط على .mp4/file. تحقق حي: 6 سيرفرات في ~0.16s و3 سيرفرات لـ muilt في ~0.19s. v1.3.8: إصلاح اختفاء سيرفرات المشاهدة عند فشل رابط الفيديو المباشر: استخراج /get_video قد يرد status 500 أو content-type HTML، فكان السيرفر يُحذف بالكامل. الآن يُحتفظ بالـembed الأصلي ليعالجه مستخرج التطبيق، بدلاً من إسقاطه. تحقق حي: 4 سيرفرات محفوظة منها streamtape + resolveServer.",
         "ai_translation": false
       },
       "display": {
@@ -2091,7 +2091,7 @@
       "id": "anime3rb",
       "sid": 137,
       "name": "أنمي 3rb (Anime3rb)",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "enabled": true,
       "status": "beta",
       "base_url": "https://anime3rb.com",
@@ -2107,7 +2107,7 @@
       },
       "script": {
         "url": "sources/anime3rb/source.js",
-        "sha256": "3791C1179D5D67D913F48FA5EC1DC49C272AD5B10122F1CBF3B086F01332CC69",
+        "sha256": "34896df3fc940fb14104bfa49211cdc1e14dc30e3a6763170bf6810851727691",
         "entry": "createSource"
       },
       "capabilities": {
@@ -2129,7 +2129,7 @@
         "adult": false,
         "author": "HunterToon Team",
         "description": "Anime3rb - Arabic anime source (Laravel). Title lists with pages, genre/type filters, anime details with full episodes, first-party vid3rb servers with qualities.",
-        "changelog": "v1.0.1: iframe multi (src/data-src) for vid3rb players + vid3rb_resolve_failed honest embed fallback (no deletion) + okHost completion (vk/voe/videa/dood/mp4upload/uqload) + resolveServer directUrl preserve. v1.0.0: initial JS source - lists, filters, details, vid3rb direct servers with qualities.",
+        "changelog": "v1.0.2: emit type=m3u8 for HLS streams and use embed-origin Referer for third-party hosts. v1.0.1: iframe multi (src/data-src) for vid3rb players + vid3rb_resolve_failed honest embed fallback (no deletion) + okHost completion (vk/voe/videa/dood/mp4upload/uqload) + resolveServer directUrl preserve. v1.0.0: initial JS source - lists, filters, details, vid3rb direct servers with qualities.",
         "ai_translation": false
       },
       "display": {
@@ -2203,7 +2203,7 @@
       "id": "animerco",
       "sid": 139,
       "name": "أنمي ركو (Animerco)",
-      "version": "1.0.3",
+      "version": "1.0.4",
       "enabled": true,
       "status": "beta",
       "base_url": "https://det.animerco.org",
@@ -2219,7 +2219,7 @@
       },
       "script": {
         "url": "sources/animerco/source.js",
-        "sha256": "C7F9D763ADCB6AD1DC48A0E44AB87CA08A4544AF5B1EC5B7A591498FA5C1140B",
+        "sha256": "def8e95fb51cc08c17f08795cf98d3c26ae0a1dc9424b1e705a10037e46149ab",
         "entry": "createSource"
       },
       "capabilities": {
@@ -2241,7 +2241,7 @@
         "adult": false,
         "author": "HunterToon Team",
         "description": "Animerco - Arabic anime source (WordPress Animerco/MiraiThemes). Server-rendered lists/search/genre filters, two-level details (hub-season-episodes), player_ajax+jwplayer chain with videas/mp4upload/yourupload/vidmoly direct extractors plus honest embed passthrough.",
-        "changelog": "v1.0.3: watch servers fixed - the site moved to eva.animerco.org and the 301 on the player_ajax POST dropped its body (400 '0' for every server); the POST now goes to the episode page's own origin. Also: the theme's pre-signed data-embed-url is used when fresh (player_ajax only as fallback), an 8s internal budget keeps the list under the app's 10s sheet timeout, the mp4upload/vidmoly extractors no longer return a .js URL or the poster slides API, and an episode URL no longer climbs to the bare /seasons/ index. v1.0.2: ok last always (options+out stable partition) + ok single attempt (no security retry) + proactive skip on deadline/low bud + ok honest embed+reason (no deep resolve); bud(60)/deadline(20s) untouched. v1.0.1: security retry inside bud (fresh nonce single retry, 60/20s untouched) + iframe multi (src/data-src/data-lazy-src/data-url) + nine direct resolvers (videa/uqload/vk/voe/dood) where possible else host-passthrough reason + okHost voe/dood completion + seasons completion (all 12, no early break) + resolveServer directUrl preserve + embedUrl fix. v1.0.0: initial JS source - lists/search/filters, hub-season-episode details, player_ajax chain with 4 direct extractors and embed passthrough.",
+        "changelog": "v1.0.4: preserve incomingDirect, emit type=m3u8 for HLS streams, and use embed-origin Referer for third-party hosts. v1.0.3: watch servers fixed - the site moved to eva.animerco.org and the 301 on the player_ajax POST dropped its body (400 '0' for every server); the POST now goes to the episode page's own origin. Also: the theme's pre-signed data-embed-url is used when fresh (player_ajax only as fallback), an 8s internal budget keeps the list under the app's 10s sheet timeout, the mp4upload/vidmoly extractors no longer return a .js URL or the poster slides API, and an episode URL no longer climbs to the bare /seasons/ index. v1.0.2: ok last always (options+out stable partition) + ok single attempt (no security retry) + proactive skip on deadline/low bud + ok honest embed+reason (no deep resolve); bud(60)/deadline(20s) untouched. v1.0.1: security retry inside bud (fresh nonce single retry, 60/20s untouched) + iframe multi (src/data-src/data-lazy-src/data-url) + nine direct resolvers (videa/uqload/vk/voe/dood) where possible else host-passthrough reason + okHost voe/dood completion + seasons completion (all 12, no early break) + resolveServer directUrl preserve + embedUrl fix. v1.0.0: initial JS source - lists/search/filters, hub-season-episode details, player_ajax chain with 4 direct extractors and embed passthrough.",
         "ai_translation": false
       },
       "display": {

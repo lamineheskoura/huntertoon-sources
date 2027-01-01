@@ -1,0 +1,54 @@
+{
+  "version": "1.0.0",
+  "manifest_version": "2027.01.02.1",
+  "updated_at": "2027-01-01T23:13:01.016Z",
+  "extractors": [
+    {
+      "id": "streamwish_family",
+      "version": "1.0.0",
+      "enabled": true,
+      "priority": "fallback",
+      "hosts": [
+        "streamwish",
+        "vidhide",
+        "earnvids",
+        "filelions",
+        "vidbem",
+        "swishsrv",
+        "wishembed",
+        "embedwish",
+        "hgcloud",
+        "minochinos",
+        "dhcplay",
+        "smoothpre",
+        "premilkyway"
+      ],
+      "script": "extractors/streamwish_family.js",
+      "sha256": "01917723d08f38c12ed0477c3937962f900d5bf55b12081bbc23623a78f1667a"
+    },
+    {
+      "id": "okru",
+      "version": "1.0.0",
+      "enabled": true,
+      "priority": "fallback",
+      "hosts": [
+        "ok.ru",
+        "odnoklassniki.ru"
+      ],
+      "script": "extractors/okru.js",
+      "sha256": "15b40db4df1d6b97aaaa46d31019532000763fa5fce87723e62e71766e0b4e20"
+    },
+    {
+      "id": "vidmoly_uqload",
+      "version": "1.0.0",
+      "enabled": true,
+      "priority": "fallback",
+      "hosts": [
+        "vidmoly",
+        "uqload"
+      ],
+      "script": "extractors/vidmoly_uqload.js",
+      "sha256": "7e6ef944f714c41d678ff19b6297ec2e650e95b9a1a165b96f5e389ceb41f675"
+    }
+  ]
+}

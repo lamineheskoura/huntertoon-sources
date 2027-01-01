@@ -1037,6 +1037,21 @@ function createSource(api, config) {
             direct = await resolveMixdrop(serverUrl, bud);
           } else if (label === "streamtape") {
             direct = await resolveStreamtape(serverUrl, bud);
+          } else if (label === "ok" || lower.indexOf("ok.ru") !== -1 || lower.indexOf("odnoklassniki.ru") !== -1) {
+            var okRes = await resolveOk(serverUrl, bud);
+            if (okRes && okRes.qualities && okRes.qualities.length) {
+              var bestOk = okRes.qualities[0];
+              if (bestOk && bestOk.url) {
+                return {
+                  url: bestOk.url,
+                  directUrl: bestOk.url,
+                  type: okRes.type || (String(bestOk.url).toLowerCase().indexOf(".m3u8") !== -1 ? "m3u8" : "mp4"),
+                  quality: bestOk.label || undefined,
+                  qualities: okRes.qualities,
+                  headers: bestOk.headers || headers
+                };
+              }
+            }
           }
         } catch (e) {}
         if (direct) {
