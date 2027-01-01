@@ -1,5 +1,5 @@
 function createSource(api, config) {
-  var baseUrl = ((config && config.base_url) || "https://w1.anime4up.rest").replace(/\/+$/, "");
+  var baseUrl = ((config && config.base_url) || "https://animee4up.com").replace(/\/+$/, "");
   var configHeaders = (config && config.headers) || {};
   var userAgent =
     (config && config.user_agent) ||
@@ -1112,7 +1112,7 @@ function createSource(api, config) {
       await Promise.all([worker(), worker(), worker()]);
       for (var j = 0; j < items.length; j++) {
         var playUrl = plays[j];
-        if (!playUrl) continue;
+        if (!playUrl || playUrl.indexOf("mp_provider=premium-vps") !== -1) continue;
         var it = items[j];
         out.push({
           idx: out.length,
@@ -1141,12 +1141,8 @@ function createSource(api, config) {
       try {
         var page = (args && args.page) || 1;
         if (page === 1) {
-          var html = await fetchHtml(baseUrl + "/home8/");
-          var cards = await parseAnimeCards(html);
-          if (!cards.length) {
-            cards = await parseAnimeCards(await fetchHtml(baseUrl + "/"));
-          }
-          return cards;
+          var html = await fetchHtml(baseUrl + "/");
+          return await parseAnimeCards(html);
         }
         var listHtml = await fetchHtml(baseUrl + "/قائمة-الانمي/page/" + page + "/");
         return await parseAnimeCards(listHtml);
