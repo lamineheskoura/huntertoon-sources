@@ -1,10 +1,10 @@
 {
-  "version": "1.77.0",
+  "version": "1.77.1",
   "schema_version": 3,
   "runtime_api_version": "1.0",
-  "manifest_version": "2027.01.01.1",
-  "generated_at": "2026-09-04T14:30:00Z",
-  "last_updated": "2027-01-01T00:00:00Z",
+  "manifest_version": "2027.01.01.2",
+  "generated_at": "2027-01-01T19:53:11.524Z",
+  "last_updated": "2027-01-01T19:53:11.524Z",
   "sid_policy": "Stable 3-digit numeric source id (101-999). Assigned once, NEVER changed, NEVER reused after removal. Use for favorites/history/settings keys in app & server.",
   "min_app_version": "1.4.0",
   "repository": {
@@ -1926,7 +1926,7 @@
       "id": "witanime",
       "sid": 134,
       "name": "ويت أنمي (WitAnime)",
-      "version": "1.4.8",
+      "version": "1.4.9",
       "enabled": true,
       "status": "beta",
       "base_url": "https://witanime.site",
@@ -1941,7 +1941,7 @@
       },
       "script": {
         "url": "sources/witanime/source.js",
-        "sha256": "7ba706187f7c4f23f069350c6c386f9b9d9a48e8012d66945939f1fee465523e",
+        "sha256": "61e24e2790dbaf4973c81a3a5fcffff79d86f1ee9e2770e6dcc98a3aaee20e10",
         "entry": "createSource"
       },
       "capabilities": {
@@ -1981,7 +1981,7 @@
       "id": "anime4up",
       "sid": 135,
       "name": "أنمي فور أب (Anime4up)",
-      "version": "1.3.7",
+      "version": "1.3.8",
       "enabled": true,
       "status": "beta",
       "base_url": "https://w1.anime4up.rest",
@@ -1996,7 +1996,7 @@
       },
       "script": {
         "url": "sources/anime4up/source.js",
-        "sha256": "719BD6C364DA2456A9301D639C7C922E5AAA8390D71A74BB98225665043E754C",
+        "sha256": "dbdb423d935121798495433724421a823ee1c6e7d10d3beac4726d0c9f3840e2",
         "entry": "createSource"
       },
       "capabilities": {
@@ -3732,7 +3732,7 @@
       "id": "reanime",
       "sid": 166,
       "name": "Re:ANIME (ري أنمي)",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "enabled": true,
       "status": "beta",
       "base_url": "https://reanime.cz",
@@ -3747,7 +3747,7 @@
       },
       "script": {
         "url": "sources/reanime/source.js",
-        "sha256": "37FF30DAE8BF1E625D61991F86A6F640108CE354973C1C29C17A43B6408D6F12",
+        "sha256": "14d47e4a651f4f53d5642162842ab81a73acc361fd0b4cdf624856c9d8885323",
         "entry": "createSource"
       },
       "capabilities": {

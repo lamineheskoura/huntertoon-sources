@@ -42,9 +42,42 @@ function createSource(api, config) {
     return out;
   }
 
+  function isSameOriginUrl(url) {
+    try {
+      var u = String(url || "").match(/^https?:\/\/([^\/?#]+)/i);
+      var b = String(baseUrl || "").match(/^https?:\/\/([^\/?#]+)/i);
+      if (!u || !b) return true;
+      return u[1].toLowerCase() === b[1].toLowerCase();
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function isFatalTransportError(e) {
+    var msg = String((e && e.message) || e || "");
+    return msg.indexOf("HTTP 429") !== -1 ||
+      msg.indexOf("rate_limited") !== -1 ||
+      msg.indexOf("cloudflare_blocked") !== -1 ||
+      msg.indexOf("waf_block") !== -1;
+  }
+
   async function fetchHtml(url, extraHeaders, method, body) {
-    lastPageUrl = url || lastPageUrl;
-    var headers = mergeHeaders(defaultHeaders, extraHeaders);
+    var sameSite = isSameOriginUrl(url);
+    if (sameSite) lastPageUrl = url || lastPageUrl;
+    var baseH;
+    if (sameSite) {
+      baseH = defaultHeaders;
+    } else {
+      // Never send anime4up Origin / Sec-Fetch-Site: same-origin to third-party
+      // video hosts (triggers instant 403/WAF blocks).
+      baseH = {
+        "User-Agent": userAgent,
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "ar,en-US;q=0.9,en;q=0.8",
+        "Referer": baseUrl + "/"
+      };
+    }
+    var headers = mergeHeaders(baseH, extraHeaders);
     if (api.http) {
       var res = await api.http(url, { method: method || "GET", headers: headers, body: body });
       if (!res || !res.ok) throw new Error("HTTP " + (res ? res.status : 0) + " for " + url);
@@ -558,6 +591,7 @@ function createSource(api, config) {
   function resolveUrl(base, rel) {
     var r = String(rel || "").trim();
     if (/^https?:\/\//i.test(r)) return r;
+    if (r.indexOf("//") === 0) return "https:" + r;
     var baseStr = String(base || "");
     var hashIdx = baseStr.indexOf("#");
     var baseNoFrag = hashIdx !== -1 ? baseStr.substring(0, hashIdx) : baseStr;
@@ -582,13 +616,19 @@ function createSource(api, config) {
     var i;
     for (i = 0; i < lines.length && found.length < 6; i++) {
       var inf = lines[i].match(/RESOLUTION=\d+x(\d+)/);
-      if (inf && i + 1 < lines.length) {
-        var vu = cleanTitle(lines[i + 1]);
-        if (vu && vu.charAt(0) !== "#") {
-          var abs = resolveUrl(masterUrl, vu);
-          if (abs.indexOf("http") === 0) {
-            found.push({ h: parseInt(inf[1], 10) || 0, url: abs });
+      if (inf) {
+        var nextIdx = i + 1;
+        while (nextIdx < lines.length) {
+          var cand = cleanTitle(lines[nextIdx]);
+          if (cand && cand.charAt(0) !== "#") {
+            var abs = resolveUrl(masterUrl, cand);
+            if (abs.indexOf("http") === 0) {
+              found.push({ h: parseInt(inf[1], 10) || 0, url: abs });
+            }
+            i = nextIdx;
+            break;
           }
+          nextIdx++;
         }
       }
     }
@@ -640,13 +680,17 @@ function createSource(api, config) {
     }
   }
 
-  // Dean Edwards packer unpack (vidbem/filemoon family). Pure regex+base36.
+  // Dean Edwards packer unpack (handles e,d/e,r and 4-arg/6-arg forms).
   function unpackPacker(src) {
     try {
-      var m = String(src || "").match(/eval\(function\(p,a,c,k,e,d\)[\s\S]*?\}\('([\s\S]*?)',(\d+),(\d+),'([\s\S]*?)'\.split\('\|'\)/);
+      var m = String(src || "").match(/eval\(function\(p,a,c,k,e,[dr]\)[\s\S]*?\}\s*\(\s*(['"])([\s\S]*?)\1\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(['"])([\s\S]*?)\5\.split\(\s*['"]\|['"]\s*\)/);
       if (!m) return "";
-      var p = m[1], a = parseInt(m[2], 10) || 36, c = parseInt(m[3], 10) || 0;
-      var k = m[4].split("|");
+      var quote = m[1];
+      var p = m[2];
+      p = quote === "'" ? p.replace(/\\'/g, "'") : p.replace(/\\"/g, '"');
+      p = p.replace(/\\\//g, "/").replace(/\\\\/g, "\\");
+      var a = parseInt(m[3], 10) || 36, c = parseInt(m[4], 10) || 0;
+      var k = m[6].split("|");
       function enc(n) {
         var s = "";
         do {
@@ -658,8 +702,9 @@ function createSource(api, config) {
       }
       while (c--) {
         if (k[c]) {
+          var val = k[c];
           var re = new RegExp("\\b" + enc(c) + "\\b", "g");
-          p = p.replace(re, k[c]);
+          p = p.replace(re, function () { return val; });
         }
       }
       return p;
@@ -701,18 +746,27 @@ function createSource(api, config) {
     }
   }
 
-  // vidbem (vidhide family): packer -> sources file.
+  // vidbem (vidhide/streamwish family): packer -> links/sources/m3u8/mp4.
   async function resolveVidbem(embedUrl, bud) {
     try {
       if (!budDec(bud)) return "";
       var html = await fetchHtml(embedUrl);
       var up = unpackPacker(html);
-      var src = up || html;
-      var m = src.match(/sources\s*:\s*\[\s*\{\s*file\s*:\s*"([^"]+)"/) ||
-        src.match(/file\s*:\s*"(https?:[^"]+?\.mp4[^"]*)"/) ||
-        src.match(/(https?:\/\/[^\s"'<>]+\.mp4[^\s"'<>]*)/);
+      var src = (up || html).replace(/\\\//g, "/");
+      var lm = src.match(/["']?(?:hls4|hls3|hls2|hls1|hls)["']?\s*:\s*["']((?:https?:)?\/\/[^"']+)["']/i);
+      if (lm) {
+        var hlsUrl = lm[1].indexOf("//") === 0 ? ("https:" + lm[1]) : lm[1];
+        return hlsUrl;
+      }
+      var m3u8 = src.match(/https?:\/\/[^\s"'<>]+\.(?:m3u8)(?:\?[^\s"'<>]*)?/i) ||
+        src.match(/https?:\/\/[^\s"'<>]+\/(?:master|playlist)\.txt(?:\?[^\s"'<>]*)?/i);
+      if (m3u8) return m3u8[0];
+      var m = src.match(/sources\s*:\s*\[\s*\{\s*["']?file["']?\s*:\s*["']([^"']+)["']/i) ||
+        src.match(/["']?file["']?\s*:\s*["'](https?:[^"']+\.(?:mp4|m3u8)[^"']*)["']/i) ||
+        src.match(/(https?:\/\/[^\s"'<>]+\.mp4[^\s"'<>]*)/i);
       if (!m) return "";
-      return withMp4Suffix(m[1] || m[0]);
+      var hit = m[1] || m[0];
+      return hit.toLowerCase().indexOf(".m3u8") !== -1 ? hit : withMp4Suffix(hit);
     } catch (e) {
       return "";
     }
@@ -725,14 +779,14 @@ function createSource(api, config) {
     return u + "#.mp4";
   }
 
-  // mp4upload: embed page -> player.src mp4 (1 fetch, verified 206/482MB).
+  // mp4upload: embed page -> player.src mp4.
   async function resolveMp4Upload(embedUrl, bud) {
     try {
       if (!budDec(bud)) return "";
       var html = await fetchHtml(embedUrl);
-      var m = html.match(/https?:\/\/[a-z0-9.:]+\.mp4upload\.com[^\s"']+\/video\.mp4/);
+      var m = html.match(/https?:\/\/[a-z0-9.:-]+\.mp4upload\.com[^\s"'<>]+\.mp4(?:\?[^\s"'<>]*)?/i);
       if (m) return m[0];
-      var g = html.match(/src:\s*"([^"]+\.mp4[^"]*)"/);
+      var g = html.match(/src\s*:\s*["']([^"']+\.mp4[^"']*)["']/i);
       return g ? g[1] : "";
     } catch (e) {
       return "";
@@ -746,8 +800,9 @@ function createSource(api, config) {
       var html = await fetchHtml(embedUrl);
       var m = html.match(/\/pass_md5\/[A-Za-z0-9\/_.\-]+/);
       if (!m) return "";
+      var tm = html.match(/[?&]token=([A-Za-z0-9_-]+)/);
       var segs = m[0].split("/");
-      var token = segs[segs.length - 1];
+      var token = tm ? tm[1] : segs[segs.length - 1];
       if (!token) return "";
       if (!budDec(bud)) return "";
       var base = cleanTitle(await fetchHtml(resolveUrl(embedUrl, m[0]), { "Referer": embedUrl }));
@@ -763,20 +818,31 @@ function createSource(api, config) {
     }
   }
 
-  // uqload: POST /dl -> packer -> jwplayer file (2 fetches, verified live).
+  // uqload: try original origin first, then uqload.vc fallback for .is.
   async function resolveUqload(embedUrl, bud) {
     try {
       var idm = String(embedUrl || "").match(/\/e\/([A-Za-z0-9]+)/);
       if (!idm || !budDec(bud)) return null;
       var hm = String(embedUrl).match(/^(https?:\/\/[^\/]+)/);
-      var dlBase = hm ? hm[1] : "";
-      if (dlBase.indexOf("uqload.is") !== -1) dlBase = "https://uqload.vc";
-      if (!dlBase) return null;
-      var post = await fetchHtml(dlBase + "/dl", {
-        "Content-Type": "application/x-www-form-urlencoded",
-        "Referer": embedUrl,
-        "Origin": dlBase
-      }, "POST", "op=embed&file_code=" + encodeURIComponent(idm[1]) + "&auto=1&referer=");
+      var origBase = hm ? hm[1] : "";
+      if (!origBase) return null;
+      var bases = [origBase];
+      if (origBase.indexOf("uqload.is") !== -1) bases.push("https://uqload.vc");
+      var dlBase = origBase;
+      var post = "";
+      for (var bi = 0; bi < bases.length; bi++) {
+        dlBase = bases[bi];
+        try {
+          post = await fetchHtml(dlBase + "/dl", {
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Referer": embedUrl,
+            "Origin": dlBase
+          }, "POST", "op=embed&file_code=" + encodeURIComponent(idm[1]) + "&auto=1&referer=");
+          if (post) break;
+        } catch (e) {
+          post = "";
+        }
+      }
       var file = "";
       var up = unpackPacker(post);
       if (up) {
@@ -797,23 +863,20 @@ function createSource(api, config) {
     }
   }
 
-  // voe: wall -> mirror domain -> application/json -> decode -> master.
+  // voe: wall -> explicit JS/meta redirect -> application/json -> decode -> master.
   async function resolveVoe(embedUrl, bud) {
     try {
       if (!budDec(bud)) return null;
-      var wall = await fetchHtml(embedUrl);
-      var re = /https?:\/\/[A-Za-z0-9.\-]+\/(?:[A-Za-z0-9]+\/)?e\/[A-Za-z0-9]+/g, m;
-      var mirror = "";
-      while ((m = re.exec(wall)) !== null) {
-        if (m[0].indexOf("voe.sx") === -1) {
-          mirror = m[0];
-          break;
-        }
+      var current = embedUrl;
+      var page = await fetchHtml(current);
+      var redir = page.match(/window\.location(?:\.href)?\s*=\s*['"](https?:\/\/[^'"]+)['"]/i) ||
+        page.match(/location\.replace\(\s*['"](https?:\/\/[^'"]+)['"]\s*\)/i) ||
+        page.match(/<meta[^>]+http-equiv=["']refresh["'][^>]+url=(https?:\/\/[^"'>\s]+)/i);
+      if (redir && redir[1] && redir[1] !== current && budDec(bud)) {
+        current = redir[1];
+        page = await fetchHtml(current, { "Referer": embedUrl });
       }
-      if (!mirror) return null;
-      if (!budDec(bud)) return null;
-      var page = await fetchHtml(mirror);
-      var jm = page.match(/<script[^>]+type="application\/json"[^>]*>([\s\S]*?)<\/script>/);
+      var jm = page.match(/<script[^>]+type=["']application\/json["'][^>]*>([\s\S]*?)<\/script>/i);
       if (!jm) return null;
       var obj = null;
       try {
@@ -1021,19 +1084,32 @@ function createSource(api, config) {
         });
       }
       if (!items.length) return out;
-      var plays = await Promise.all(items.map(async function(it) {
-        try {
-          var body = "ep=" + encodeURIComponent(epId) + "&kind=watch&id=" +
-            encodeURIComponent(it.watchId);
-          var res = await api.http(endpoint, { method: "POST", headers: postHeaders, body: body });
-          if (!res || !res.ok) return "";
-          var data = JSON.parse(res.body || "{}");
-          var play = data && typeof data.play === "string" ? data.play.trim() : "";
-          return /^https?:\/\//i.test(play) ? play : "";
-        } catch (e) {
-          return "";
+      // Throttle media endpoint POSTs (concurrency 3) instead of bursting all
+      // servers at once and triggering HTTP 429 on the source.
+      var plays = new Array(items.length);
+      var nextPos = 0;
+      async function worker() {
+        while (nextPos < items.length) {
+          var idx = nextPos++;
+          var it = items[idx];
+          try {
+            var body = "ep=" + encodeURIComponent(epId) + "&kind=watch&id=" +
+              encodeURIComponent(it.watchId);
+            var res = await api.http(endpoint, { method: "POST", headers: postHeaders, body: body });
+            if (res && (res.status === 429 || res.status === 403)) {
+              throw new Error("HTTP " + res.status + " for " + endpoint);
+            }
+            if (!res || !res.ok) { plays[idx] = ""; continue; }
+            var data = JSON.parse(res.body || "{}");
+            var play = data && typeof data.play === "string" ? data.play.trim() : "";
+            plays[idx] = /^https?:\/\//i.test(play) ? play : "";
+          } catch (e) {
+            if (isFatalTransportError(e)) throw e;
+            plays[idx] = "";
+          }
         }
-      }));
+      }
+      await Promise.all([worker(), worker(), worker()]);
       for (var j = 0; j < items.length; j++) {
         var playUrl = plays[j];
         if (!playUrl) continue;
@@ -1052,7 +1128,9 @@ function createSource(api, config) {
         });
       }
       return out;
-    } catch (e) {}
+    } catch (e) {
+      if (isFatalTransportError(e)) throw e;
+    }
     return out;
   }
 
@@ -1073,6 +1151,7 @@ function createSource(api, config) {
         var listHtml = await fetchHtml(baseUrl + "/قائمة-الانمي/page/" + page + "/");
         return await parseAnimeCards(listHtml);
       } catch (e) {
+        if (isFatalTransportError(e)) throw e;
         return [];
       }
     },
@@ -1087,6 +1166,7 @@ function createSource(api, config) {
           : baseUrl + "/page/" + page + "/?s=" + encodeURIComponent(query);
         return await parseAnimeCards(await fetchHtml(url));
       } catch (e) {
+        if (isFatalTransportError(e)) throw e;
         return [];
       }
     },
@@ -1134,6 +1214,7 @@ function createSource(api, config) {
         }
         return await parseAnimeDetails(await fetchHtml(url), url);
       } catch (e) {
+        if (isFatalTransportError(e)) throw e;
         return {
           title: "غير معروف",
           coverUrl: "",
@@ -1162,6 +1243,7 @@ function createSource(api, config) {
         }
         return { kind: "image", imageUrls: [] };
       } catch (e) {
+        if (isFatalTransportError(e)) throw e;
         return { kind: "image", imageUrls: [] };
       }
     },
@@ -1173,6 +1255,7 @@ function createSource(api, config) {
         var html = await fetchHtml(url);
         return await decodeEpisodeServers(html, url);
       } catch (e) {
+        if (isFatalTransportError(e)) throw e;
         return [];
       }
     },
@@ -1213,7 +1296,10 @@ function createSource(api, config) {
             if (uq.qualities && uq.qualities.length) quals = uq.qualities;
             direct = uq.url;
           }
-        } else if (u.indexOf("playmogo") !== -1 || u.indexOf("dood") !== -1) {
+        } else if (u.indexOf("playmogo") !== -1 || u.indexOf("dood") !== -1 ||
+          u.indexOf("d0000d") !== -1 || u.indexOf("do0od") !== -1 ||
+          u.indexOf("ds2play") !== -1 || u.indexOf("dsvplay") !== -1 ||
+          u.indexOf("myvidplay") !== -1) {
           direct = await resolveDood(serverUrl, bud);
         } else if (u.indexOf("voe.") !== -1) {
           var vo = await resolveVoe(serverUrl, bud);
@@ -1225,7 +1311,11 @@ function createSource(api, config) {
           direct = await resolveVideaEmbed(serverUrl, bud);
         } else if (u.indexOf("4shared.com") !== -1) {
           direct = await resolve4sharedPage(serverUrl, bud);
-        } else if (u.indexOf("vidbem") !== -1 || u.indexOf("filemoon") !== -1) {
+        } else if (u.indexOf("vidbem") !== -1 || u.indexOf("filemoon") !== -1 ||
+          u.indexOf("vidhide") !== -1 || u.indexOf("streamwish") !== -1 ||
+          u.indexOf("swish") !== -1 || u.indexOf("earnvids") !== -1 ||
+          u.indexOf("minochinos") !== -1 || u.indexOf("hglink") !== -1 ||
+          u.indexOf("smoothpre") !== -1 || u.indexOf("premilkyway") !== -1) {
           direct = await resolveVidbem(serverUrl, bud);
         } else if (u.indexOf("drive.google") !== -1) {
           if (await driveAlivePage(serverUrl, bud)) {
@@ -1258,6 +1348,7 @@ function createSource(api, config) {
         // mega, vk and vikingfile; unresolved hosts fall back to generic.
         return { url: serverUrl, type: "embed", headers: headers };
       } catch (e) {
+        if (isFatalTransportError(e)) throw e;
         return null;
       }
     },

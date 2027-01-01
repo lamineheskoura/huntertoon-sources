@@ -93,6 +93,7 @@ function createSource(api, config) {
         if (!name || name === "__proto__" || name === "constructor" || name === "prototype") return;
         value = String(value == null ? "" : value).replace(/[\r\n]/g, "");
         if (value) store[name] = value;
+        else delete store[name];
       }
       var existing = String(cookieJar || "").split(/;\s*/);
       for (i = 0; i < existing.length; i++) {
@@ -198,9 +199,10 @@ function createSource(api, config) {
   }
 
   function getCsrfToken(html) {
-    var m = String(html || "").match(/<meta[^>]+name="csrf-token"[^>]+content="([^"]+)"/);
+    var s = String(html || "");
+    var m = s.match(/<meta[^>]+name=["']csrf-token["'][^>]+content=["']([^"']+)["']/i);
     if (m) return m[1];
-    var m2 = String(html || "").match(/<meta[^>]+content="([^"]+)"[^>]+name="csrf-token"/);
+    var m2 = s.match(/<meta[^>]+content=["']([^"']+)["'][^>]+name=["']csrf-token["']/i);
     return (m2 && m2[1]) || "";
   }
 
@@ -690,16 +692,17 @@ function createSource(api, config) {
       if (!pr) return "";
       var xmlUrl = "https://videa.hu/player/xml?v=" + encodeURIComponent(vm[1]) +
         "&_s=" + encodeURIComponent(pr.s) + "&_t=" + encodeURIComponent(pr.t);
+      // Do NOT send witanime session cookies to videa.hu or write videa's
+      // Set-Cookie back into witanime's cookieJar.
       var res = await api.http(xmlUrl, {
         method: "GET",
-        headers: withCookies({
+        headers: {
           "User-Agent": userAgent,
           "Accept": "*/*",
           "Referer": "https://videa.hu/",
           "X-Requested-With": "XMLHttpRequest"
-        })
+        }
       });
-      rememberCookies(res);
       if (!res || !res.ok) return "";
       var xs = "";
       try {
@@ -830,6 +833,14 @@ function createSource(api, config) {
   // run on the isolated trailing-dot host (our own session survives); the
   // canonical host is only the last resort. An EMPTY players object is a
   // session mismatch, never an episode without servers, so it retries.
+  function isFatalTransportError(e) {
+    var msg = String((e && e.message) || e || "");
+    return msg.indexOf("HTTP 429") !== -1 ||
+      msg.indexOf("rate_limited") !== -1 ||
+      msg.indexOf("cloudflare_blocked") !== -1 ||
+      msg.indexOf("waf_block") !== -1;
+  }
+
   async function loadPlayers(watchUrl) {
     var sourcesUrl = String(watchUrl).replace(/[?#].*$/, "").replace(/\/+$/, "") + "/sources";
     for (var attempt = 0; attempt < 3; attempt++) {
@@ -843,13 +854,17 @@ function createSource(api, config) {
       var html = "";
       try {
         html = await fetchHtml(pageUrl);
-      } catch (e) {}
+      } catch (e) {
+        if (isFatalTransportError(e)) throw e;
+      }
       var csrf = getCsrfToken(html);
       if (!csrf) continue;
       try {
         var data = await fetchJson(postUrl, apiPostHeaders(csrf, pageUrl, origin), "POST");
         if (data && data.players && Object.keys(data.players).length) return data;
-      } catch (e) {}
+      } catch (e) {
+        if (isFatalTransportError(e)) throw e;
+      }
     }
     return null;
   }
@@ -906,7 +921,10 @@ function createSource(api, config) {
           reason: "gate_embed"
         });
       }
-    } catch (e) {}
+      // Propagate 429 / CF / WAF errors loudly instead of showing "no servers".
+    } catch (e) {
+      if (isFatalTransportError(e)) throw e;
+    }
     return out;
   }
 
@@ -1027,6 +1045,7 @@ function createSource(api, config) {
         }
         return await parseDetails(await fetchHtml(url), url);
       } catch (e) {
+        if (isFatalTransportError(e)) throw e;
         return {
           title: "غير معروف",
           coverUrl: "",
@@ -1056,6 +1075,7 @@ function createSource(api, config) {
         }
         return { kind: "image", imageUrls: [] };
       } catch (e) {
+        if (isFatalTransportError(e)) throw e;
         return { kind: "image", imageUrls: [] };
       }
     },
@@ -1066,6 +1086,7 @@ function createSource(api, config) {
         if (!url) return [];
         return await decodeEpisodeServers(url);
       } catch (e) {
+        if (isFatalTransportError(e)) throw e;
         return [];
       }
     },
@@ -1115,14 +1136,24 @@ function createSource(api, config) {
         // app calls this on selection with a 15s budget, not from the list).
         var canDirect = nl.indexOf("videa") !== -1 || nl.indexOf("mp4upload") !== -1 ||
           nl.indexOf("4shared") !== -1 || /(^|[\s\-_])ok($|[\s\-_])/.test(nl);
+        // Use the isolated session host so CfCookieStore cannot overwrite the
+        // Laravel CSRF session cookie between GET watch page and POST unlock.
+        var isoEpisodeUrl = sessionHostUrl(episodeUrl);
+        var isoUnlockUrl = sessionHostUrl(baseUrl + "/watch/stream-source/" + token);
+        var isoGateUrl = sessionHostUrl(gate);
+        var isoOrigin = "https://witanime.site.";
         try {
-          var watchHtml = await fetchHtml(episodeUrl);
+          var watchHtml = await fetchHtml(isoEpisodeUrl);
           var csrf = getCsrfToken(watchHtml);
           if (csrf) {
-            await fetchJson(baseUrl + "/watch/stream-source/" + token, apiPostHeaders(csrf, episodeUrl), "POST");
+            await fetchJson(
+              isoUnlockUrl,
+              apiPostHeaders(csrf, isoEpisodeUrl, isoOrigin),
+              "POST"
+            );
             if (canDirect) {
               var bud = { n: 2 };
-              var gateHtml = await fetchHtml(gate, { "Referer": episodeUrl });
+              var gateHtml = await fetchHtml(isoGateUrl, { "Referer": isoEpisodeUrl });
               var direct = "";
               if (nl.indexOf("videa") !== -1) direct = await resolveVideaUrl(gateHtml, bud);
               if (!direct && /(^|[\s\-_])ok($|[\s\-_])/.test(nl)) direct = extractOkMp4(gateHtml);
@@ -1138,9 +1169,15 @@ function createSource(api, config) {
               }
             }
           }
-        } catch (e) {}
-        return { url: gate, type: "embed", headers: headers };
+        } catch (e) {
+          if (isFatalTransportError(e)) throw e;
+        }
+        var gateHeaders = mergeHeaders({}, headers);
+        if (cookieJar) gateHeaders["Cookie"] = cookieJar;
+        gateHeaders["Referer"] = episodeUrl;
+        return { url: gate, type: "embed", headers: gateHeaders };
       } catch (e) {
+        if (isFatalTransportError(e)) throw e;
         return null;
       }
     },

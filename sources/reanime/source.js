@@ -453,7 +453,8 @@ function createSource(api, config) {
         var seen = {};
         for (var i = 0; i < rows.length; i++) {
           var server = rows[i] || {};
-          if (!clean(server.dataLink)) continue;
+          var dataLink = clean(server.dataLink);
+          if (!dataLink) continue;
           var serverName = clean(server.serverName);
           if (!serverName) continue;
           var dataType = String(server.dataType || "").toLowerCase();
@@ -462,16 +463,18 @@ function createSource(api, config) {
           var embedUrl = baseUrl + "/watch/" + encodeURIComponent(target.slug) +
             "?ep=" + target.ep + "&lang=" + lang +
             "&server=" + encodeURIComponent(serverName);
-          var id = clean(server.$id) || (target.slug + "-" + target.ep + "-" + serverName + "-" + lang);
-          if (seen[id] || seen[embedUrl]) continue;
+          var id = clean(server.$id) || (target.slug + "-" + target.ep + "-" + serverName + "-" + lang + "-" + i);
+          var dedupKey = embedUrl + "|" + dataLink;
+          if (seen[id] || seen[dedupKey]) continue;
           seen[id] = true;
-          seen[embedUrl] = true;
+          seen[dedupKey] = true;
           out.push({
             id: id,
             name: serverName + " \u00B7 " + (lang === "dub" ? "Dub" : "Sub") +
               (hardsub ? " (Hardsub)" : ""),
             embedUrl: embedUrl,
-            type: "embed"
+            type: "embed",
+            dataLink: dataLink
           });
         }
         return out;
@@ -479,7 +482,8 @@ function createSource(api, config) {
         var msg = String((e && e.message) || e || "");
         if (msg.indexOf("HTTP 403") !== -1 || msg.indexOf("HTTP 429") !== -1 ||
             msg.indexOf("HTTP 5") !== -1 || msg.indexOf("rate_limited") !== -1 ||
-            msg.indexOf("cloudflare_blocked") !== -1) {
+            msg.indexOf("cloudflare_blocked") !== -1 ||
+            msg.indexOf("waf_block") !== -1) {
           throw e;
         }
         return [];
