@@ -1,10 +1,10 @@
 {
-  "version": "1.77.3",
+  "version": "1.77.4",
   "schema_version": 3,
   "runtime_api_version": "1.0",
-  "manifest_version": "2027.01.02.1",
-  "generated_at": "2027-01-01T23:13:01.020Z",
-  "last_updated": "2027-01-01T23:13:01.020Z",
+  "manifest_version": "2027.01.02.2",
+  "generated_at": "2027-01-01T23:55:50.652Z",
+  "last_updated": "2027-01-01T23:55:50.652Z",
   "sid_policy": "Stable 3-digit numeric source id (101-999). Assigned once, NEVER changed, NEVER reused after removal. Use for favorites/history/settings keys in app & server.",
   "min_app_version": "1.4.0",
   "repository": {
@@ -2036,7 +2036,7 @@
       "id": "animeslayer",
       "sid": 136,
       "name": "أنمي سلاير (AnimeSlayer)",
-      "version": "1.3.10",
+      "version": "1.3.11",
       "enabled": true,
       "status": "beta",
       "base_url": "https://anslayer.com/anime/public",
@@ -2051,7 +2051,7 @@
       },
       "script": {
         "url": "sources/animeslayer/source.js",
-        "sha256": "911de4b7a91900df7559f695a1ef5b332040d7140d6c84363229bd8d1aac7f55",
+        "sha256": "ab38590ad69fbc0bec7f383a270fc9b8bd05043c4cde982735ae494a39dfd904",
         "entry": "createSource"
       },
       "capabilities": {
@@ -2073,7 +2073,7 @@
         "adult": false,
         "author": "HunterToon Team",
         "description": "AnimeSlayer - Arabic anime source on anslayer.com public JSON API. Lists, search, details, episodes; muilt links expand via the official f2 mirror in ~0.15s, servers are listed as embeds and resolved on demand (mediafire/mixdrop/streamtape/drive direct, honest embed passthrough otherwise).",
-        "changelog": "v1.3.10: wire existing resolveOk() in resolveServer() for ok.ru embeds. v1.3.9: إصلاح بطء/اختفاء سيرفرات المشاهدة: كان fetchMuiltLinks يجرّب مرآة a-reslayer.com (~10s لكل محاولة) قبل المرآة الرسمية /la/public/api/f2 (~0.15s)، فتضيع مهلة العرض (10s) وتُعرض السيرفرات كـdeadline_untried. الآن تُستخدم المرآة الرسمية مباشرة، ولا تُجلب صفحات المضيفات أثناء فتح القائمة (الاستخراج عند الضغط في resolveServer)، مع تمرير embed صادق للمضيفات غير المدعومة مباشرة. أُزيل UA الثابت وFIREFOX_MOBILE ويُشتق UA من config.user_agent. إصلاح تصنيف mediafire كـmp4 وهمي عندما يحتوي الرابط على .mp4/file. تحقق حي: 6 سيرفرات في ~0.16s و3 سيرفرات لـ muilt في ~0.19s. v1.3.8: إصلاح اختفاء سيرفرات المشاهدة عند فشل رابط الفيديو المباشر: استخراج /get_video قد يرد status 500 أو content-type HTML، فكان السيرفر يُحذف بالكامل. الآن يُحتفظ بالـembed الأصلي ليعالجه مستخرج التطبيق، بدلاً من إسقاطه. تحقق حي: 4 سيرفرات محفوظة منها streamtape + resolveServer.",
+        "changelog": "v1.3.11: إصلاح Streamtape (استخدام توكن JS captchalink/norobotlink بدل عنصر HTML الوهمي الذي يرد 500، ورفض ideoooolink /dget_video 404). ترقية MediaFire: قراءة زر التنزيل متعدد الأسطر وفك &amp;، دعم /file_premium/ في get_info، إزالة #.mp4 قبل الفحص، بديل GET Range عند فشل HEAD، وإرجاع null للملفات المحذوفة (404/errno=320). v1.3.10: wire existing resolveOk() in resolveServer() for ok.ru embeds. v1.3.9: إصلاح بطء/اختفاء سيرفرات المشاهدة: كان fetchMuiltLinks يجرّب مرآة a-reslayer.com (~10s لكل محاولة) قبل المرآة الرسمية /la/public/api/f2 (~0.15s)، فتضيع مهلة العرض (10s) وتُعرض السيرفرات كـdeadline_untried. الآن تُستخدم المرآة الرسمية مباشرة، ولا تُجلب صفحات المضيفات أثناء فتح القائمة (الاستخراج عند الضغط في resolveServer)، مع تمرير embed صادق للمضيفات غير المدعومة مباشرة. أُزيل UA الثابت وFIREFOX_MOBILE ويُشتق UA من config.user_agent. إصلاح تصنيف mediafire كـmp4 وهمي عندما يحتوي الرابط على .mp4/file. تحقق حي: 6 سيرفرات في ~0.16s و3 سيرفرات لـ muilt في ~0.19s. v1.3.8: إصلاح اختفاء سيرفرات المشاهدة عند فشل رابط الفيديو المباشر: استخراج /get_video قد يرد status 500 أو content-type HTML، فكان السيرفر يُحذف بالكامل. الآن يُحتفظ بالـembed الأصلي ليعالجه مستخرج التطبيق، بدلاً من إسقاطه. تحقق حي: 4 سيرفرات محفوظة منها streamtape + resolveServer.",
         "ai_translation": false
       },
       "display": {
@@ -3279,7 +3279,7 @@
       "id": "animewitcher",
       "sid": 158,
       "name": "أنمي ويتشر (Anime Witcher)",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "enabled": true,
       "status": "beta",
       "base_url": "https://www.animewitcher.com",
@@ -3295,7 +3295,7 @@
       },
       "script": {
         "url": "sources/animewitcher/source.js",
-        "sha256": "9a6a64f6e65ddfbff98644978204767fdba8647b7cd7b33fe560bf875fd547e3",
+        "sha256": "4b9e2f8049f29922103ab1c2197dfbd96f954e613c5f4d28effbc20a41c4ee50",
         "entry": "createSource"
       },
       "capabilities": {
@@ -3318,7 +3318,8 @@
         "author": "HunterToon Team",
         "description": "أنمي ويتشر - مصدر أنمي عربي مفكوك من تطبيق Anime Witcher 1.5.0. الكتالوج والبحث عبر Algolia، والحلقات والسيرفرات عبر Cloud Firestore (قراءة عامة)، مع استخراج رابط mp4 مباشر من Pixeldrain / MediaFire / Firestream / StreamTape.",
         "changangelog": "v1.0.0: مصدر جديد مفكوك من تطبيق Anime Witcher 1.5.0 عبر rea/jadx. الكتالوج والبحث من فهرس Algolia العام (7330 أنمي)، والحلقات والسيرفرات من Cloud Firestore (anime_list + episodes_summery + servers). استخراج الروابط: Pixeldrain عبر api/file مباشرة، MediaFire عبر زر التنزيل (regex يتحمل التفاف الوسوم على أسطر متعددة)، Firestream عبر downloadUrl، StreamTape عبر توكن norobotlink. تحقق حي: 20 بطاقة، 14 نتيجة بحث، 30 تصنيفاً، 11 حلقة، 11 سيرفر، وروابط mp4 سليمة (200 video/mp4).",
-        "ai_translation": false
+        "ai_translation": false,
+        "changelog": "v1.0.1: إصلاح Streamtape (تفضيل توكن JS captchalink/norobotlink بدل عنصر HTML الوهمي وتجنب ideoooolink /dget_video)، ودعم streamtape.to وid=downloadButton وتجاهل روابط folder/ الخاطئة في MediaFire."
       },
       "display": {
         "alias": "سيرفر 99",

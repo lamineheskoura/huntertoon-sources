@@ -229,6 +229,47 @@ function createSource(api, config) {
     return String(s || "").split("&" + "amp;").join("&");
   }
 
+  function evalStreamtapeExpr(expr) {
+    var out = "";
+    var re = /(["'])((?:\\.|(?!\1).)*)\1((?:\s*\)*\s*\.\s*(?:substring|substr|slice)\s*\([^)]*\))*)/g, m;
+    while ((m = re.exec(String(expr || ""))) !== null) {
+      var val = m[2].replace(/\\\//g, "/").replace(/\\u0026/gi, "&")
+        .replace(/\\"/g, '"').replace(/\\'/g, "'");
+      var calls = m[3] || "";
+      var cr = /\.(substring|substr|slice)\(\s*(-?\d+)(?:\s*,\s*(-?\d+))?\s*\)/gi, cm;
+      while ((cm = cr.exec(calls)) !== null) {
+        var op = cm[1].toLowerCase();
+        var a = parseInt(cm[2], 10) || 0;
+        var b = (cm[3] === undefined || cm[3] === "") ? null : (parseInt(cm[3], 10) || 0);
+        if (op === "substring") {
+          var s1 = Math.max(0, Math.min(a, val.length));
+          var e1 = b === null ? val.length : Math.max(0, Math.min(b, val.length));
+          val = val.substring(Math.min(s1, e1), Math.max(s1, e1));
+        } else if (op === "substr") {
+          var st = a < 0 ? Math.max(0, val.length + a) : Math.min(a, val.length);
+          var en = b === null ? val.length : Math.min(st + Math.max(0, b), val.length);
+          val = val.substring(st, en);
+        } else if (op === "slice") {
+          var s2 = a < 0 ? Math.max(0, val.length + a) : Math.min(a, val.length);
+          var r2 = b === null ? val.length : (b < 0 ? Math.max(0, val.length + b) : Math.min(b, val.length));
+          val = r2 < s2 ? "" : val.substring(s2, r2);
+        }
+      }
+      out += val;
+    }
+    return out;
+  }
+
+  function normalizeStreamtapeUrl(v) {
+    var u = String(v || "").trim();
+    if (!/(?:^|\/)get_video\?/i.test(u)) return "";
+    if (/^\/[^\/][^\/]*\.[^\/]+\//.test(u)) u = "https:/" + u;
+    else if (u.indexOf("//") === 0) u = "https:" + u;
+    else if (u.indexOf("http") !== 0) u = "https://streamtape.com" + (u.charAt(0) === "/" ? "" : "/") + u;
+    if (!/[?&]stream=/i.test(u)) u += (u.indexOf("?") !== -1 ? "&" : "?") + "stream=1";
+    return u;
+  }
+
   // ---------- playback extraction (the app's own recipes, host by host)
   async function resolveDirect(link) {
     var host = hostOf(link);
@@ -238,19 +279,21 @@ function createSource(api, config) {
       return { url: "https://pixeldrain.com/api/file/" + pid, type: "mp4" };
     }
     if (host.indexOf("mediafire.com") !== -1) {
+      if (link.indexOf("/folder/") !== -1 || link.indexOf("/file/http") !== -1) return null;
       var page = await httpText(link, { headers: { "Accept": "text/html,application/xhtml+xml,*/*" } });
       // MediaFire wraps the attributes over several lines, so the app's
       // fixed "word1 + word2" recipe no longer matches - match with a regex.
-      var m = page.match(/aria-label="Download file"[\s\S]{0,400}?href="([^"]+)"/);
-      if (!m) m = page.match(/href="(https:\/\/download[^"]+)"/);
+      var m = page.match(/aria-label="Download file"[\s\S]{0,600}?href="([^"]+)"/i);
+      if (!m) m = page.match(/id="downloadButton"[\s\S]{0,400}?href="([^"]+)"/i);
+      if (!m) m = page.match(/href="(https:\/\/download[^"]+)"/i);
       if (!m) return null;
       var href = decodeAmp(m[1]).trim();
       if (href.indexOf("//") === 0) href = "https:" + href;
       if (href.indexOf("https://download") === 0) return { url: href, type: "mp4" };
       var page2 = await httpText(href, { headers: { "Accept": "text/html,application/xhtml+xml,*/*" } });
-      var jump = page2.match(/window\.location\.href\s*=\s*'([^']+)'/);
+      var jump = page2.match(/window\.location\.href\s*=\s*['"]([^'"]+)['"]/i);
       if (jump) return { url: decodeAmp(jump[1].trim()), type: "mp4" };
-      var alt = page2.match(/href="(https:\/\/download[^"]+)"/);
+      var alt = page2.match(/href="(https:\/\/download[^"]+)"/i);
       if (alt) return { url: decodeAmp(alt[1]), type: "mp4" };
       return null;
     }
@@ -260,19 +303,32 @@ function createSource(api, config) {
       if (!dl) return null;
       return { url: decodeAmp(dl), type: "mp4" };
     }
-    if (host.indexOf("streamtape.com") !== -1) {
+    if (host.indexOf("streamtape.com") !== -1 || host.indexOf("streamtape.to") !== -1) {
       var stPage = await httpText(link, { headers: { "Accept": "text/html,application/xhtml+xml,*/*" } });
-      var m = stPage.match(/id="norobotlink"[^>]*>([^<]+)</);
-      if (m) {
-        var v = m[1].trim();
-        if (v.indexOf("/streamtape.com") === 0) v = "https://streamtape.com" + v.substring("/streamtape.com".length);
-        else if (v.indexOf("//") === 0) v = "https:" + v;
-        else if (v.indexOf("http") !== 0) v = "https://streamtape.com" + v;
-        if (v.indexOf("get_video") !== -1) return { url: v, type: "mp4" };
+      var dec = stPage.replace(/\\\//g, "/");
+      // Prefer JS innerHTML assignments (captchalink -> norobotlink -> robotlink);
+      // static HTML nodes carry a decoy token that returns HTTP 500 JSON.
+      var jre = /document\.getElementById\(\s*(["'])(captchalink|norobotlink|robotlink|ideoooolink)\1\s*\)\.innerHTML\s*=\s*([^;]+);/gi, jm;
+      var cands = [];
+      while ((jm = jre.exec(dec)) !== null) cands.push({ id: jm[2].toLowerCase(), expr: jm[3] });
+      cands.sort(function (a, b) {
+        var w = function (x) {
+          if (x.id === "captchalink") return 0;
+          if (x.id === "norobotlink") return 1;
+          if (x.id === "robotlink") return 2;
+          return 3;
+        };
+        return w(a) - w(b);
+      });
+      for (var ci = 0; ci < cands.length; ci++) {
+        var built = normalizeStreamtapeUrl(evalStreamtapeExpr(cands[ci].expr));
+        if (built) return { url: built, type: "mp4" };
       }
-      var parts = link.split("/");
-      var id = parts.length > 1 ? parts[parts.length - 2] : "";
-      if (id) return { url: "https://streamtape.com/get_video?id=" + enc(id) + "&dl=1", type: "mp4" };
+      var m = dec.match(/id=["'](?:captchalink|norobotlink|robotlink)["'][^>]*>([^<]*\/get_video\?[^<]*)</i);
+      if (m) {
+        var fallback = normalizeStreamtapeUrl(m[1]);
+        if (fallback) return { url: fallback, type: "mp4" };
+      }
       return null;
     }
     if (host.indexOf("krakenfiles.com") !== -1) {

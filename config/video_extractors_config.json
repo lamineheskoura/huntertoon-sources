@@ -1,7 +1,7 @@
 {
   "version": "1.0.0",
-  "manifest_version": "2027.01.02.1",
-  "updated_at": "2027-01-01T23:13:01.016Z",
+  "manifest_version": "2027.01.02.2",
+  "updated_at": "2027-01-01T23:55:50.652Z",
   "extractors": [
     {
       "id": "streamwish_family",
@@ -49,6 +49,17 @@
       ],
       "script": "extractors/vidmoly_uqload.js",
       "sha256": "7e6ef944f714c41d678ff19b6297ec2e650e95b9a1a165b96f5e389ceb41f675"
+    },
+    {
+      "id": "mediafire",
+      "version": "1.0.0",
+      "enabled": true,
+      "priority": "fallback",
+      "hosts": [
+        "mediafire.com"
+      ],
+      "script": "extractors/mediafire.js",
+      "sha256": "39eaf23cdb642a127ea8ff4d7d50a3c2432d24ae283b89f3ca847902b68f661e"
     }
   ]
 }

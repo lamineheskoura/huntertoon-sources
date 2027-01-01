@@ -258,22 +258,17 @@ function createSource(api, config) {
   var seenSearch = {};
   var seenFilter = {};
 
-  // HEAD-probe: file pages can masquerade as mp4 (URL contains .mp4 but
-  // serves HTML). Accept 2xx with non-HTML content-type; 405/501 (no HEAD
-  // support) falls back to trust; anything else drops. 1 cheap fetch.
+  // HEAD-probe with Range fallback: file pages can masquerade as mp4 (URL
+  // contains .mp4 but serves HTML). Accept 2xx with non-HTML/non-JSON
+  // content-type; if HEAD returns 403/405/501 or fails, verify with a tiny
+  // GET Range: bytes=0-0 before rejecting a working CDN.
   async function probeMedia(url, referer) {
-    try {
-      var res = await api.http(url, {
-        method: "HEAD",
-        headers: {
-          "User-Agent": userAgent,
-          "Accept": "*/*",
-          "Referer": referer || siteUrl + "/"
-        }
-      });
-      if (!res) return false;
-      if (res.status === 405 || res.status === 501) return true;
-      if (!res.ok) return false;
+    var hdrs = {
+      "User-Agent": userAgent,
+      "Accept": "*/*",
+      "Referer": referer || siteUrl + "/"
+    };
+    function isGoodCt(res) {
       var ct = "";
       try {
         var hs = res.headers || {};
@@ -285,6 +280,19 @@ function createSource(api, config) {
       if (ct.indexOf("text/html") !== -1) return false;
       if (ct.indexOf("application/json") !== -1) return false;
       return true;
+    }
+    try {
+      var res = await api.http(url, { method: "HEAD", headers: hdrs });
+      if (res && res.ok) return isGoodCt(res);
+      if (res && (res.status === 404 || res.status === 410)) return false;
+    } catch (e) {}
+    try {
+      var gHdrs = mergeHeaders(hdrs, { "Range": "bytes=0-0" });
+      var gRes = await api.http(url, { method: "GET", headers: gHdrs });
+      if (!gRes) return false;
+      if (gRes.status === 200 || gRes.status === 206) return isGoodCt(gRes);
+      if (gRes.status === 405 || gRes.status === 501) return true;
+      return false;
     } catch (e) {
       return false;
     }
@@ -369,31 +377,86 @@ function createSource(api, config) {
 
   // ---- direct resolvers (native playback only, fail-closed) ----
 
-  // mediafire: kDownloadUrl/download host first, then page anchors,
-  // then get_info API + premium page (verified live pattern).
-  // Anchors must exclude the file page itself (mediafire file URLs often
-  // end with /filename.mp4 and would self-match as "direct").
-  // Final URL is HEAD-probed (pages can masquerade as mp4 in URL).
-  async function resolveMediafire(pageUrl, bud) {
-    try {
-      if (!budDec(bud)) return "";
-      var html = await fetchText(pageUrl, "https://www.mediafire.com/");
-      var m = html.match(/kDownloadUrl\s*=\s*"([^"]+)"/);
-      var direct = m ? m[1] : "";
-      if (!direct) {
-        var g = html.match(/https?:\/\/download\d*\.mediafire\.com[^"'\s<>]+/);
-        if (g) direct = g[0];
-      }
-      if (!direct) {
-        var am = html.match(/<a\b[^>]+href="([^"]+)"[^>]*>(?:[^<]*download[^<]*)?</i);
-        if (am) {
-          var ah = am[1];
-          if (ah.indexOf(".mp4") !== -1 && ah.indexOf("http") === 0 &&
-            ah.indexOf("/file/") === -1 && ah !== pageUrl) direct = ah;
+  function extractMediafireCandidate(html, pageUrl) {
+    var body = String(html || "");
+    var m = body.match(/kDownloadUrl\s*=\s*"([^"]+)"/);
+    var cand = m ? unescapeHtml(m[1]).trim() : "";
+    if (!cand) {
+      var aria = body.match(/aria-label="Download file"[\s\S]{0,600}?href="([^"]+)"/i);
+      if (aria) cand = unescapeHtml(aria[1]).trim();
+    }
+    if (!cand) {
+      var btn = body.match(/id="downloadButton"[\s\S]{0,400}?href="([^"]+)"/i);
+      if (btn) cand = unescapeHtml(btn[1]).trim();
+    }
+    if (!cand) {
+      var rawDl = body.match(/https?:\/\/download\d*\.mediafire\.com[^"'\s<>]+/i);
+      if (rawDl) cand = unescapeHtml(rawDl[0]).trim();
+    }
+    if (!cand) {
+      var am = body.match(/<a\b[^>]+href="([^"]+)"[^>]*>(?:[^<]*download[^<]*)?</i);
+      if (am) {
+        var ah = unescapeHtml(am[1]).trim();
+        if (ah.indexOf(".mp4") !== -1 && ah.indexOf("http") === 0 &&
+          ah.indexOf("/file/") === -1 && ah.indexOf("/file_premium/") === -1 &&
+          ah !== pageUrl) {
+          cand = ah;
         }
       }
+    }
+    if (cand.indexOf("//") === 0) cand = "https:" + cand;
+    return cand;
+  }
+
+  function isDeadMediafireResponse(res, body) {
+    var st = res ? res.status : 0;
+    if (st === 404 || st === 410) return true;
+    var finalUrl = String((res && res.url) || "").toLowerCase();
+    if (finalUrl.indexOf("error.php") !== -1 || finalUrl.indexOf("errno=320") !== -1) {
+      return true;
+    }
+    var low = String(body || "").toLowerCase();
+    if (low.indexOf("invalid or deleted file") !== -1 ||
+      low.indexOf("errno=320") !== -1 ||
+      low.indexOf("file you requested has been blocked") !== -1 ||
+      low.indexOf("this file is no longer available") !== -1) {
+      return true;
+    }
+    return false;
+  }
+
+  // mediafire: multi-line button/kDownloadUrl/download host + jump page +
+  // get_info API (/file/ and /file_premium/). Returns { url } or { dead: true }.
+  async function resolveMediafire(pageUrl, bud) {
+    try {
+      if (!budDec(bud)) return { url: "", dead: false };
+      var res = await api.http(pageUrl, {
+        method: "GET",
+        headers: {
+          "User-Agent": userAgent,
+          "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "Accept-Language": "ar,en-US;q=0.9,en;q=0.8",
+          "Referer": "https://www.mediafire.com/"
+        }
+      });
+      var html = (res && res.body) || "";
+      if (isDeadMediafireResponse(res, html)) return { url: "", dead: true };
+      var direct = extractMediafireCandidate(html, pageUrl);
+      if (direct && direct.indexOf("http") === 0 && direct.indexOf("https://download") !== 0 &&
+        direct.indexOf("http://download") !== 0 && direct.indexOf("/download") !== -1 &&
+        budDec(bud)) {
+        try {
+          var jumpHtml = await fetchText(direct, pageUrl);
+          var jm = jumpHtml.match(/window\.location\.href\s*=\s*['"]([^'"]+)['"]/i);
+          if (jm) direct = unescapeHtml(jm[1]).trim();
+          else {
+            var jalt = extractMediafireCandidate(jumpHtml, direct);
+            if (jalt) direct = jalt;
+          }
+        } catch (e) {}
+      }
       if (!direct) {
-        var km = String(pageUrl).match(/\/file\/([A-Za-z0-9]+)/);
+        var km = String(pageUrl).match(/\/file(?:_premium)?\/([A-Za-z0-9]+)/i);
         if (km && budDec(bud)) {
           try {
             var apiBody = await fetchText("https://www.mediafire.com/api/file/get_info.php?quick_key=" +
@@ -406,19 +469,19 @@ function createSource(api, config) {
               jo.response.file_info.links.normal_download;
             if (nd) {
               var prem = await fetchText(nd, pageUrl);
-              var pm = prem.match(/kDownloadUrl\s*=\s*"([^"]+)"/) ||
-                prem.match(/https?:\/\/download\d*\.mediafire\.com[^"'\s<>]+/);
-              if (pm) direct = pm[1] || pm[0];
+              direct = extractMediafireCandidate(prem, nd);
             }
           } catch (e) {}
         }
       }
-      if (!direct || direct.indexOf("http") !== 0) return "";
-      direct = withMp4Suffix(direct);
-      if (!budDec(bud)) return direct;
-      return (await probeMedia(direct, pageUrl)) ? direct : "";
+      if (!direct || direct.indexOf("http") !== 0) return { url: "", dead: false };
+      if (direct.indexOf("//") === 0) direct = "https:" + direct;
+      if (!budDec(bud)) return { url: direct, dead: false };
+      return (await probeMedia(direct, pageUrl))
+        ? { url: direct, dead: false }
+        : { url: "", dead: false };
     } catch (e) {
-      return "";
+      return { url: "", dead: false };
     }
   }
 
@@ -554,27 +617,37 @@ function createSource(api, config) {
 
   function extractStreamtapeDirect(html, base) {
     try {
-    var dec = String(html).replace(/\\\//g, "/");
-    // 1. direct node text (must contain /get_video? or token is invalid).
-    var nm = dec.match(/id=["'](?:captchalink|ideoooolink|norobotlink)["'][^>]*>([^<]*\/get_video\?[^<]*)</i);
-    if (nm) return ensureStreamtapeUrl(resolveUrl(base, fixSingleSlash(cleanTitle(nm[1]))));
-      // 2. script assembly, captchalink first.
-      var re = /document\.getElementById\(\s*(["'])(captchalink|ideoooolink|norobotlink)\1\s*\)\.innerHTML\s*=\s*([^;]+);/gi, m;
+      var dec = String(html).replace(/\\\//g, "/");
+      var validGetVideo = /(?:^|\/)get_video\?/i;
+      // 1. JS innerHTML assembly FIRST: static HTML nodes carry a decoy token
+      // (returns HTTP 500 JSON), and ideoooolink often produces /dget_video (404).
+      var re = /document\.getElementById\(\s*(["'])(captchalink|ideoooolink|norobotlink|robotlink)\1\s*\)\.innerHTML\s*=\s*([^;]+);/gi, m;
       var cands = [];
       while ((m = re.exec(dec)) !== null) cands.push({ id: m[2].toLowerCase(), expr: m[3] });
       cands.sort(function (a, b) {
-        var w = function (x) { return x.id === "captchalink" ? 0 : (x.id === "ideoooolink" ? 1 : 2); };
+        var w = function (x) {
+          if (x.id === "captchalink") return 0;
+          if (x.id === "norobotlink") return 1;
+          if (x.id === "robotlink") return 2;
+          return 3;
+        };
         return w(a) - w(b);
       });
       for (var ci = 0; ci < cands.length; ci++) {
         var val = fixSingleSlash(evalConcat(cands[ci].expr));
-        if (val && val.indexOf("/get_video?") !== -1) {
+        if (val && validGetVideo.test(val)) {
           return ensureStreamtapeUrl(resolveUrl(base, val));
         }
       }
+      // 2. Fallback to static node ONLY when no JS assignment exists.
+      var nm = dec.match(/id=["'](?:captchalink|norobotlink|robotlink)["'][^>]*>([^<]*\/get_video\?[^<]*)</i);
+      if (nm) {
+        var nv = fixSingleSlash(cleanTitle(nm[1]));
+        if (validGetVideo.test(nv)) return ensureStreamtapeUrl(resolveUrl(base, nv));
+      }
       // 3. robotlink fragment + generic fallbacks.
       var r = dec.match(/(?:robotlink|norobotlink)[^=]{0,100}=\s*["']([^"']+)["']/i);
-      if (r && r[1].indexOf("/get_video?") !== -1) {
+      if (r && validGetVideo.test(r[1])) {
         return ensureStreamtapeUrl(resolveUrl(base, fixSingleSlash(r[1])));
       }
       var g = dec.match(/(https?:\/\/[^\s"'<>]*streamtape[^\s"'<>]*\/get_video\?[^\s"'<>]+)/i);
@@ -1032,7 +1105,9 @@ function createSource(api, config) {
             // only when the share is alive (many are deleted).
             if (!(await driveAlive(serverUrl, bud))) return null;
           } else if (label === "mediafire") {
-            direct = await resolveMediafire(serverUrl, bud);
+            var mfRes = await resolveMediafire(serverUrl, bud);
+            if (mfRes && mfRes.dead) return null;
+            direct = (mfRes && mfRes.url) || "";
           } else if (label === "mixdrop") {
             direct = await resolveMixdrop(serverUrl, bud);
           } else if (label === "streamtape") {
