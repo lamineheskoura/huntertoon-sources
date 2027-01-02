@@ -31,6 +31,8 @@ function createSource(api, config) {
   }
   var hints = clientHints(userAgent);
   var lastPageUrl = baseUrl + "/";
+  // Detail URLs already served in the current homepage scroll, reset on page 1.
+  var homeSeen = {};
 
   // Minimal cookie jar: the Laravel backend gates POST /watch/.../sources
   // behind session cookies (XSRF-TOKEN + witanime-session) + X-CSRF-TOKEN.
@@ -936,24 +938,49 @@ function createSource(api, config) {
     async getHomepageManga(args) {
       var page = parseInt((args && args.page) || 1, 10);
       if (!page || page < 1) page = 1;
+      if (page === 1) homeSeen = {};
       // /browse is the full A-Z catalog ("قائمة الأنمي"), so "latest added"
       // was a permanent alphabetical list. /new-episodes?page=N is the site's
       // own latest-episodes feed (JSON {html,page,hasOlder}) behind the home
       // carousel; every card there is a freshly published episode.
+      var feedPage = 0;
       try {
         var latest = await fetchJson(
           baseUrl + "/new-episodes?page=" + page,
           { "Accept": "application/json", "Referer": baseUrl + "/" },
           "GET"
         );
-        var cards = parseLatestCards((latest && latest.html) || "");
-        if (cards.length) return cards;
+        feedPage = parseInt(latest && latest.page, 10) || 0;
+        // The site clamps larger page numbers to the last feed page and
+        // repeats it with hasOlder:false. Returning that repeat forever kept
+        // the app's load-more spinner alive without adding new anime.
+        if (!feedPage || feedPage >= page) {
+          var cards = parseLatestCards((latest && latest.html) || "");
+          if (cards.length) {
+            for (var hi = 0; hi < cards.length; hi++) homeSeen[cards[hi].detailUrl] = true;
+            return cards;
+          }
+        }
       } catch (e) {}
+      // Feed finished (or failed): continue on the full /browse catalog so
+      // scrolling still reaches the rest of the anime list.
+      var catalogPage = Math.max(1, page - feedPage);
       try {
-        return await parseCards(await fetchHtml(page > 1 ? baseUrl + "/browse/page/" + page : baseUrl + "/browse"));
-      } catch (e) {
-        return [];
-      }
+        for (var attempt = 0; attempt < 3; attempt++, catalogPage++) {
+          var url = catalogPage > 1 ? baseUrl + "/browse/page/" + catalogPage : baseUrl + "/browse";
+          var list = await parseCards(await fetchHtml(url));
+          if (!list.length) return [];
+          var fresh = [];
+          for (var i = 0; i < list.length; i++) {
+            var key = list[i].detailUrl;
+            if (!key || homeSeen[key]) continue;
+            homeSeen[key] = true;
+            fresh.push(list[i]);
+          }
+          if (fresh.length) return fresh;
+        }
+      } catch (e) {}
+      return [];
     },
 
     async search(args) {

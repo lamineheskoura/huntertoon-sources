@@ -1,10 +1,10 @@
 {
-  "version": "1.77.4",
+  "version": "1.77.5",
   "schema_version": 3,
   "runtime_api_version": "1.0",
-  "manifest_version": "2027.01.02.2",
-  "generated_at": "2027-01-01T23:55:50.652Z",
-  "last_updated": "2027-01-01T23:55:50.652Z",
+  "manifest_version": "2027.01.02.3",
+  "generated_at": "2027-01-02T01:50:00.000Z",
+  "last_updated": "2027-01-02T01:50:00.000Z",
   "sid_policy": "Stable 3-digit numeric source id (101-999). Assigned once, NEVER changed, NEVER reused after removal. Use for favorites/history/settings keys in app & server.",
   "min_app_version": "1.4.0",
   "repository": {
@@ -1926,7 +1926,7 @@
       "id": "witanime",
       "sid": 134,
       "name": "ويت أنمي (WitAnime)",
-      "version": "1.4.9",
+      "version": "1.4.10",
       "enabled": true,
       "status": "beta",
       "base_url": "https://witanime.site",
@@ -1941,7 +1941,7 @@
       },
       "script": {
         "url": "sources/witanime/source.js",
-        "sha256": "61e24e2790dbaf4973c81a3a5fcffff79d86f1ee9e2770e6dcc98a3aaee20e10",
+        "sha256": "a983e2db8954aa7834c43124abd888a6e62a9dfb4839637f1784eadc17c4a56b",
         "entry": "createSource"
       },
       "capabilities": {
@@ -1963,7 +1963,7 @@
         "adult": false,
         "author": "HunterToon Team",
         "description": "WitAnime - Arabic anime source on witanime.site (Laravel + Cloudflare). Latest-episodes homepage, card/movie details, full episode lists, and every stream player the site reports (FHD/HD/SD) with on-demand direct-mp4 extraction (ok/videa/mp4upload/4shared).",
-        "changelog": "v1.4.8: إصلاح 404 في جلب السيرفرات: الموقع يرفض POST /watch/.../sources برد 404 عندما تكون Sec-CH-UA مفقودة أو غير مطابقة لإصدار/platform الـUser-Agent. المصدر الآن يشتق UA من config.user_agent (بلا fallback ثابت) ويولّد Sec-CH-UA وSec-CH-UA-Mobile وSec-CH-UA-Platform تلقائياً بنفس منطق بصمة التطبيق ويرسلها مع الطلبات. أُزيل UA الثابت من المصدر وملف البيانات. تحقق حي: 9 سيرفرات. v1.4.7: إصلاح سبب 404 في جلب السيرفرات: المصدر كان يرسل UA ثابتاً قديماً من config.headers بدلاً من config.user_agent المتوافق مع الجهاز الذي يمرره التطبيق. الموقع يرفض UA غير المطابق لبصمة الاتصال بـ404. تحقق حي بتشغيل المصدر الحقيقي على الموقع: 9 سيرفرات (mega/4shared/videa/hgcloud/mp4upload). كما يبقى عزل الجلسة على المضيف witanime.site. وإعادة المحاولة عند الرد الفارغ.",
+        "changelog": "v1.4.10: إصلاح توقف قائمة الرئيسية عند نهاية موجز أحدث الحلقات: الموقع يعيد آخر صفحة من /new-episodes مكررة (page=4, hasOlder=false) لكل صفحة بعدها، فكانت قائمة الأنمي تتكرر بلا نهاية ويبقى مؤشر التحميل السفلي ظاهراً بلا أنميات جديدة. المصدر الآن يكتشف انتهاء الموجز ويتابع صفحات /browse الكاملة مع منع التكرار، وتنتهي القائمة فعلياً عند آخر صفحة (تختفي دائرة التحميل). تحقق حي: صفحات 1-4 = 10/12/10/7 ثم 5-122 من الكتالوج (18/صفحة، بلا تكرار) ثم 123 فارغة. v1.4.8: إصلاح 404 في جلب السيرفرات: الموقع يرفض POST /watch/.../sources برد 404 عندما تكون Sec-CH-UA مفقودة أو غير مطابقة لإصدار/platform الـUser-Agent. المصدر الآن يشتق UA من config.user_agent (بلا fallback ثابت) ويولّد Sec-CH-UA وSec-CH-UA-Mobile وSec-CH-UA-Platform تلقائياً بنفس منطق بصمة التطبيق ويرسلها مع الطلبات. أُزيل UA الثابت من المصدر وملف البيانات. تحقق حي: 9 سيرفرات. v1.4.7: إصلاح سبب 404 في جلب السيرفرات: المصدر كان يرسل UA ثابتاً قديماً من config.headers بدلاً من config.user_agent المتوافق مع الجهاز الذي يمرره التطبيق. الموقع يرفض UA غير المطابق لبصمة الاتصال بـ404. تحقق حي بتشغيل المصدر الحقيقي على الموقع: 9 سيرفرات (mega/4shared/videa/hgcloud/mp4upload). كما يبقى عزل الجلسة على المضيف witanime.site. وإعادة المحاولة عند الرد الفارغ.",
         "ai_translation": false
       },
       "display": {
