@@ -1,10 +1,10 @@
 {
-  "version": "1.77.5",
+  "version": "1.77.6",
   "schema_version": 3,
   "runtime_api_version": "1.0",
-  "manifest_version": "2027.01.02.3",
-  "generated_at": "2027-01-02T01:50:00.000Z",
-  "last_updated": "2027-01-02T01:50:00.000Z",
+  "manifest_version": "2027.01.02.4",
+  "generated_at": "2027-01-02T14:51:12.522Z",
+  "last_updated": "2027-01-02T14:51:12.522Z",
   "sid_policy": "Stable 3-digit numeric source id (101-999). Assigned once, NEVER changed, NEVER reused after removal. Use for favorites/history/settings keys in app & server.",
   "min_app_version": "1.4.0",
   "repository": {
@@ -3109,16 +3109,16 @@
       "id": "en-thunderscans",
       "sid": 154,
       "name": "Thunderscans EN",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "enabled": true,
       "status": "beta",
       "base_url": "https://en-thunderscans.com",
       "website_url": "https://en-thunderscans.com",
       "icon_url": "https://www.google.com/s2/favicons?sz=64&domain=en-thunderscans.com",
-      "requires_cf": false,
+      "requires_cf": true,
       "image_referer": "https://en-thunderscans.com/",
       "headers": {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        "User-Agent": "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
         "Accept": "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8",
         "Accept-Language": "en-US,en;q=0.9",
         "Referer": "https://en-thunderscans.com/",
@@ -3126,7 +3126,7 @@
       },
       "script": {
         "url": "sources/en-thunderscans/source.js",
-        "sha256": "5837D1D80E72B5130DBDE446FC146D5C2E0CFD2E5B26DFFD1D09276566FFEF8F",
+        "sha256": "0927E0A1F5ECF0B880DF44524A860E85C8162AAB0BEB8011702425B14042FAE1",
         "entry": "createSource"
       },
       "capabilities": {
@@ -3137,7 +3137,7 @@
         "supports_filters": true,
         "supports_lazy_chapters": false,
         "supports_download": true,
-        "requires_cloudflare": false
+        "requires_cloudflare": true
       },
       "compatibility": {
         "min_app_version": "1.4.0",
@@ -3147,8 +3147,8 @@
         "language": "en",
         "adult": false,
         "author": "HunterToon Team",
-        "description": "Thunderscans EN - English manhwa site (en-thunderscans.com). WordPress Madara theme with advanced search, genre filters, and chapter reader. Adult content excluded via site filter cookies and client-side filtering.",
-        "changelog": "v1.0.1: fixed cover images and manga detail page. Cards are parsed from /comics/ (title from title attribute, cover from the in-card img). Details extracted from /comics/{slug}/ (h1 title, thumb cover, entry-content synopsis, rel=tag genres, Status/Type/Released/Author from h1<i> pairs, chapter list from li[data-num] with chapterdate). Chapter pages served via the inline ts_reader.run(...) images JSON. Adult/sexual genres (Adult, Ecchi, Mature, Manhwa Hot, Yuri, Shoujo Ai, Monster girls, Harem, Gender Bender) are excluded from the taxonomy and from listings using the site's own genre[] filter.",
+        "description": "Thunderscans EN - English manhwa site (en-thunderscans.com). WordPress Madara theme behind Cloudflare with advanced search, genre filters, and chapter reader. Adult content excluded via the site's genre-filter scan and client-side filtering.",
+        "changelog": "v1.0.2: fixed the Cloudflare bypass loop. The site is declared Cloudflare-protected (requires_cf, capabilities.requires_cloudflare, source requiresCloudflare) and the hardcoded desktop User-Agent was replaced with the runtime's Android Pixel 7 Chrome/124 identity. The listing request now runs first so only one CF clearance is minted before the adult-genre scan, the genre panel is parsed from the listing HTML (one fewer request), the blocked-slug scan uses bounded concurrency and fails closed without caching partial results, and the source-level retry loop that re-entered CF on 408/timeout was removed. v1.0.1: fixed cover images and manga detail page. Cards are parsed from /comics/ (title from title attribute, cover from the in-card img). Details extracted from /comics/{slug}/ (h1 title, thumb cover, entry-content synopsis, rel=tag genres, Status/Type/Released/Author from h1<i> pairs, chapter list from li[data-num] with chapterdate). Chapter pages served via the inline ts_reader.run(...) images JSON. Adult/sexual genres (Adult, Ecchi, Mature, Manhwa Hot, Yuri, Shoujo Ai, Monster girls, Harem, Gender Bender) are excluded from the taxonomy and from listings using the site's own genre[] filter.",
         "ai_translation": false
       },
       "display": {

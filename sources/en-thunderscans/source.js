@@ -1,9 +1,12 @@
 function createSource(api, config) {
   var baseUrl = ((config && config.base_url) || "https://en-thunderscans.com").replace(/\/+$/, "");
   var configHeaders = (config && config.headers) || {};
+  // Cloudflare on this site rejects desktop UAs from the mobile runtime;
+  // keep one Android Chrome identity shared by the runtime and the engine.
   var userAgent =
+    (config && config.user_agent) ||
     configHeaders["User-Agent"] ||
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+    "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36";
   var lastChapterUrl = baseUrl + "/";
 
   var DEFAULT_TYPE = "manhwa";
@@ -43,27 +46,19 @@ function createSource(api, config) {
     return out;
   }
 
+  // Single attempt only: a second attempt re-enters the CF transport and
+  // doubles challenge/headless work on 408/timeout/network errors.
   async function request(url, opts) {
     opts = opts || {};
     var headers = mergeHeaders(defaultHeaders, opts.headers);
-    var lastErr = null;
-    for (var attempt = 0; attempt < 2; attempt++) {
-      try {
-        if (api.http) {
-          var res = await api.http(url, { method: opts.method || "GET", headers: headers, body: opts.body });
-          if (!res || !res.ok) throw new Error("HTTP " + (res ? res.status : 0) + " for " + url);
-          return res.body || "";
-        }
-        var text = await api.fetchText(url, headers);
-        if (!text) throw new Error("Empty response: " + url);
-        return text;
-      } catch (e) {
-        lastErr = e;
-        var msg = String((e && e.message) || e || "");
-        if (msg.indexOf("HTTP 403") !== -1 || msg.indexOf("HTTP 429") !== -1) throw e;
-      }
+    if (api.http) {
+      var res = await api.http(url, { method: opts.method || "GET", headers: headers, body: opts.body });
+      if (!res || !res.ok) throw new Error("HTTP " + (res ? res.status : 0) + " for " + url);
+      return res.body || "";
     }
-    throw lastErr;
+    var text = await api.fetchText(url, headers);
+    if (!text) throw new Error("Empty response: " + url);
+    return text;
   }
 
   function fetchText(url, extraHeaders) {
@@ -159,15 +154,24 @@ function createSource(api, config) {
   }
 
   // Parse the site's own advanced-search genre panel: id -> raw label.
-  async function getGenreMap() {
-    if (genreMap && now() - genreMapAt < TTL) return genreMap;
-    var html = await fetchText(baseUrl + "/comics/?type=" + DEFAULT_TYPE);
+  function parseGenreMap(html) {
     var map = {};
     var re = /<label[^>]*for="genre-(\d+)"[^>]*>([^<]*)<\/label>/g;
     var m;
     while ((m = re.exec(html))) {
       var label = cleanTitle(m[2]);
       if (label) map[m[1]] = label;
+    }
+    return map;
+  }
+
+  // Prefer the panel already present in the listing HTML (saves one CF request).
+  async function getGenreMap(html) {
+    if (genreMap && now() - genreMapAt < TTL) return genreMap;
+    var map = html ? parseGenreMap(html) : {};
+    if (!Object.keys(map).length) {
+      var page = await fetchText(baseUrl + "/comics/?type=" + DEFAULT_TYPE);
+      map = parseGenreMap(page);
     }
     if (!Object.keys(map).length) throw new Error("No genres parsed at " + baseUrl);
     genreMap = map;
@@ -176,10 +180,11 @@ function createSource(api, config) {
   }
 
   // Slugs of series tagged with any adult genre, using the site's own
-  // genre[] filter. Computed once per session, then cached.
-  async function getBlockedSlugs() {
+  // genre[] filter. Runs AFTER the main listing request so the CF clearance
+  // cookie already exists; only complete scans are cached (fail closed).
+  async function getBlockedSlugs(html) {
     if (blockedSlugs && now() - blockedAt < TTL) return blockedSlugs;
-    var map = await getGenreMap();
+    var map = await getGenreMap(html);
     var ids = [];
     for (var id in map) {
       if (isAdultGenre(map[id])) ids.push(id);
@@ -189,24 +194,27 @@ function createSource(api, config) {
       var concurrency = 4;
       var results = new Array(ids.length);
       var idx = 0;
-      function worker() {
-        while (idx < ids.length) {
+      var failed = false;
+      async function worker() {
+        while (!failed && idx < ids.length) {
           var i = idx++;
-          results[i] = fetchText(baseUrl + "/comics/?type=" + DEFAULT_TYPE + "&genre[]=" + encodeURIComponent(ids[i])).catch(function () { return ""; });
+          try {
+            results[i] = await fetchText(baseUrl + "/comics/?type=" + DEFAULT_TYPE + "&genre[]=" + encodeURIComponent(ids[i]));
+          } catch (e) {
+            failed = true;
+            throw e;
+          }
         }
       }
       var workers = [];
       for (var w = 0; w < Math.min(concurrency, ids.length); w++) workers.push(worker());
       await Promise.all(workers);
-      for (var i = 0; i < results.length; i++) {
-        try {
-          var html = await results[i];
-        } catch (e) {
-          html = "";
+      for (var r = 0; r < results.length; r++) {
+        var list = parseCatalog(results[r] || "");
+        for (var j = 0; j < list.length; j++) {
+          var slug = slugFromUrl(list[j].detailUrl);
+          if (slug) set[slug] = 1;
         }
-        var re = /<a[^>]+href="[^"]*\/comics\/([^"?#\/]+)\/"[^>]*title="[^"]*"/g;
-        var m;
-        while ((m = re.exec(html))) set[m[1]] = 1;
       }
     }
     blockedSlugs = set;
@@ -265,10 +273,7 @@ function createSource(api, config) {
     return baseUrl + "/comics/?" + qs.join("&");
   }
 
-  async function filteredList(page, extra) {
-    var blocked = await getBlockedSlugs();
-    var html = await fetchText(fetchBrowse(page, extra));
-    var list = parseCatalog(html);
+  function dropBlocked(list, blocked) {
     var out = [];
     for (var i = 0; i < list.length; i++) {
       var slug = slugFromUrl(list[i].detailUrl);
@@ -278,28 +283,31 @@ function createSource(api, config) {
     return out;
   }
 
+  // Fetch the main listing first: it is the only cold-start request that may
+  // trigger one CF challenge, so the adult-genre scan reuses that clearance.
+  async function filteredList(page, extra) {
+    var html = await fetchText(fetchBrowse(page, extra));
+    var list = parseCatalog(html);
+    var blocked = await getBlockedSlugs(html);
+    return dropBlocked(list, blocked);
+  }
+
   async function searchManga(query, page) {
-    var blocked = await getBlockedSlugs();
     var html = await fetchText(baseUrl + "/?s=" + encodeURIComponent(query) + "&post_type=wp-manga&page=" + page);
     var list = parseCatalog(html);
-    var out = [];
-    for (var i = 0; i < list.length; i++) {
-      var slug = slugFromUrl(list[i].detailUrl);
-      if (!slug || blocked[slug]) continue;
-      out.push(list[i]);
-    }
-    return out;
+    var blocked = await getBlockedSlugs(html);
+    return dropBlocked(list, blocked);
   }
 
   // ---------- source ----------
 
   return {
-    requiresCloudflare: false,
+    requiresCloudflare: true,
 
     async getHomepageManga(args) {
       try {
         var page = (args && args.page) || 1;
-        return filteredList(page, {});
+        return await filteredList(page, {});
       } catch (e) {
         if (shouldPropagate(e)) throw e;
         return [];
@@ -311,7 +319,7 @@ function createSource(api, config) {
         var query = cleanTitle((args && args.query) || "");
         if (!query) return [];
         var page = (args && args.page) || 1;
-        return searchManga(query, page);
+        return await searchManga(query, page);
       } catch (e) {
         if (shouldPropagate(e)) throw e;
         return [];
@@ -334,7 +342,7 @@ function createSource(api, config) {
             }
           }
         }
-        return filteredList(page, extra);
+        return await filteredList(page, extra);
       } catch (e) {
         if (shouldPropagate(e)) throw e;
         return [];
